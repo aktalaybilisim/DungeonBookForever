@@ -1,0 +1,30 @@
+Dungeon Book Forever
+Copyright (c) 2026 aktalaybilisim. All rights reserved.
+
+This license covers the addon Dungeon Book Forever and everything in this repository that aktalaybilisim made: the code,
+the texts, the pictures and the logo ("the Work").
+
+You may, free of charge:
+- download the Work from its official pages (CurseForge and GitHub) and use it to play;
+- read its source, and change your own copy for your own use;
+- show it in videos, streams, screenshots and articles, and link to its official pages;
+- let your own addon detect Dungeon Book Forever and call it while both are running.
+
+Without written permission from aktalaybilisim you may not:
+- upload, share or sell the Work or any part of it anywhere else, changed or unchanged;
+- copy the code or collected data into another addon, program, website or data set, or make a new one out of them.
+
+Third-party data: the loot, quest and set tables (DungeonLoot.lua, DungeonQuests.lua, EndgameData.lua) are generated from third-party open-data sources listed in
+DungeonBookForever/THIRD-PARTY-NOTICES.txt (AllTheThings under the MIT License; Efficient Games EG Link output under
+CC BY 4.0) and Blizzard Entertainment's game item table.
+
+What belongs to others: World of Warcraft, its names, its art and its game data belong to Blizzard Entertainment.
+Nothing here claims them, and nothing here keeps anyone from collecting the same facts from the game themselves.
+Dungeon Book Forever is not made or endorsed by Blizzard Entertainment.
+
+The rights that the terms of GitHub and CurseForge give to these sites and their users are not affected.
+
+THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHOR OR
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE WORK OR THE USE OR OTHER DEALINGS IN THE WORK.

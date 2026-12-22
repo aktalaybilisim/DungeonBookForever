@@ -1,0 +1,161 @@
+<p align="center"><img src="media/DungeonBookForever_logo-400.png" width="320" alt="Dungeon Book Forever"></p>
+
+# Dungeon Book Forever
+
+[English](README.md) | **Türkçe**
+
+Sürüm 0.1.0
+
+**Bütün zindanlar tek kitapta: görevler, bosslar, ganimet ve oraya giden yol.** WoW Forever (1.60.1) ve WoW Classic Era (1.15.9) için.
+
+![Bütün zindanlar tek kitapta](media/gallery/01_hero.jpg)
+
+Kitabı açın, bir zindana tıklayın, sizin için neler olduğunu görün: alabileceğiniz görevler ve kimin verdiği, her boss ve
+düşürdükleri, girişe giden yol. İçeri girince küçük bir pencere sürenizi, altınınızı ve ganimet zarlarını tutar.
+
+Her zindandan önce internet sitesi açmak yok. Herkesin sizden üç görev fazlası olduğunu içeride öğrenmek yok. Kim ne attı
+tartışması yok.
+
+## Kısaca
+
+- **Oyununuzdaki bütün zindanlar ve baskınlar.** WoW Forever'ın yenileri de içinde.
+- **Görevler ve verenleri.** Önce yapmanız gerekenler de listede, hepsini gitmeden toplarsınız.
+- **Bosslara göre ganimet.** İsterseniz yalnızca sınıfınıza uygun olanlar.
+- **Rezerve ve ganimet kuralları.** Ne için geldiğinizi ilk savaştan önce söyleyin.
+- **Tek başına çalışır.** Başka eklenti gerekmez. Questie, TomTom ya da Navigator Forever varsa daha fazlasını yapar.
+- **Ücretsiz, reklamsız.** İngilizce ve Türkçe.
+
+## Her zindan ve baskın için bir kart
+
+![Her zindan ve baskın için bir kart](media/gallery/02_book.jpg)
+
+- Her kartta seviye aralığı, görevlerinin kaçını yaptığınız ve içeride kaç boss olduğu yazar.
+- Seviyenizin çok altındaki zindanlar, **Düşük seviyeleri göster** kutusunu işaretleyene kadar gizlidir.
+- Sık gittiklerinize yıldız koyun. Zindan, görev, boss ya da eşya arayın.
+- Resim yerine satır mı istersiniz? Liste görünümüne geçin.
+
+## Girmeden önce bütün görevler
+
+![Girmeden önce bütün görevler](media/gallery/03_quests.jpg)
+
+- Görevi kim veriyor, nerede duruyor ve isterseniz ne kazandırıyor.
+- Sırada ne varsa ona göre dizilir: teslim edilecekler, dışarıda alınacaklar, içeride alınacaklar ve başka görevlere götürenler.
+- Yolunu görmek için göreve tıklayın. Paylaşmak, bırakmak ya da haritada görmek için sağ tıklayın.
+- Questie kuruluysa daha çok ödül ve daha uzun görev zincirleri görürsünüz.
+
+## Zindanınız ekranda sabit
+
+![Zindanınız ekranda sabit](media/gallery/04_tracker.jpg)
+
+Zindanı ekrana sabitleyin, liste oynarken de kalır. Turu başlatın; hepsini alana kadar sizi bir görev verenden ötekine
+götürür.
+
+## Her bossun düşürdükleri
+
+![Her bossun düşürdükleri](media/gallery/05_loot.jpg)
+
+- Bosslar, nadir yaratıklar, sandıklar ve diğer ganimet; her eşyanın yuvası ve seviyesiyle.
+- **Sadece benim için** kutusu, sınıfınızın kullanamadıklarını gizler.
+- Eşyaları favorilerinize ekleyin, hepsini tek sayfada bulun.
+- WoW Forever'da eşya ipucu, oyuncuların onu kaç kez gördüğünü de yazabilir: "Kaydedilen 6 ganimette 3 kez düştü". Bunlar
+  gerçek oyunculardan gelen küçük sayılardır, resmi düşme oranı değildir.
+
+## Sağ tıkla eşya rezerve edin
+
+![Sağ tıkla eşya rezerve edin](media/gallery/06_reserve.jpg)
+
+- **Lider misiniz?** Hangi eşyaların rezerveli olduğunu ve ganimet kurallarınızı gruba duyurun.
+- **Gruba mı katılıyorsunuz?** Eşyanızı liderden isteyin ya da gruba kuralları sorun.
+- **Mesajlar tıklamanızı bekler.** Katılan oyunculara ya da siz katılınca lidere kendiliğinden fısıldamasını
+  isteyebilirsiniz. Bunların hepsi siz işaretleyene kadar kapalıdır.
+
+## Turunuz ve bütün zarlar
+
+- Zindana girince pencere açılır: süre, ölen ve kalan bosslar, altınınız ve deneyiminiz.
+- Düşürdüklerini görmek için bir bossa tıklayın.
+- Gruptaki her ganimet zarı listede kalır: kim Need, kim Greed attı, kaç attı ve kim kazandı.
+- Her karakterin son 30 turu saklanır.
+
+**Yanlış görünen Need zarları** işaretlenir; örneğin değneğe (wand) Need atan bir savaşçı. Şüpheli olan yalnızca soru işareti alır,
+kendi zarlarınız hiç işaretlenmez. Ne yapacağınıza siz karar verirsiniz: zarları gruba gösterin ya da oyuncuyu, bir
+sonraki karşılaşmada sizi uyaran kendi listenize ekleyin. Siz onaylamadan hiçbir şey gönderilmez.
+
+## Dokuz sınıfın tier setleri
+
+![Dokuz sınıfın tier setleri](media/gallery/07_tiers.jpg)
+
+![Dokuz sınıfın tier setleri](media/gallery/08_chain.jpg)
+
+WoW Forever'da Tier 0, Tier 0.5 ve Tier 1; Classic Era'da Tier 2 de var. Her parçanın hangi bosstan ya da görevden geldiğini
+ve sizde olup olmadığını görürsünüz. Tier 0.5 zincirinin ayrı sayfası vardır: sınıfınıza ve tarafınıza göre 29 görev ve
+hangisinde olduğunuz. WoW Forever'da Tier 1 token görevleri de oradadır.
+
+## Undermine Real (WoW Forever)
+
+![Undermine Real (WoW Forever)](media/gallery/09_reals.jpg)
+
+Kaç tane olduğu, Booty Bay'deki Pix Xizzix'in onlarla sattığı her şey ve bugün hangi bossların hâlâ verdiği.
+
+## Yolu gösterir
+
+![Yolu gösterir](media/gallery/10_map.jpg)
+
+Bir göreve, girişe ya da satıcıya tıklayın; oyunun kendi haritasında, varsa TomTom'da da işaretlenir. Diğer eklentimiz
+Navigator Forever kuruluysa gidilecek yolu ve bir ok da görürsünüz.
+
+## Başlarken
+
+1. Kurun ve oyunu başlatın.
+2. `/dbf` yazın ya da minimap'teki düğmeye tıklayın.
+3. Bir zindana tıklayın, sonra görevlerini toplamak için turu başlatın.
+4. İçeri girin. Tur penceresi kendiliğinden açılır.
+
+| Komut | Ne yapar |
+| --- | --- |
+| `/dbf` | kitabı açar |
+| `/dbf brd` | bir zindanı adıyla ya da kısa adıyla açar |
+| `/dbf run` | tur penceresini gösterir ya da gizler |
+| `/dbf run auto` | kendiliğinden açılmasını kapatır ya da açar |
+| `/dbf history` | geçmiş turlarınızı gösterir |
+| `/dbf tiers` | tier setlerini gösterir |
+| `/dbf reals` | Undermine Real sayfasını gösterir (WoW Forever) |
+| `/dbf hr` | rezerveli eşyalarınızı ve ganimet kurallarını gösterir |
+| `/dbf ninja` | kendi kara listenizi gösterir |
+| `/dbf reset` | pencereleri ilk yerine koyar |
+| `/dbf icon` | minimap düğmesini gösterir ya da gizler |
+| `/dbf lang tr` | dili değiştirir (`en` ya da `tr`) |
+
+## Sorular
+
+**Questie ya da Navigator Forever gerekli mi?**
+Hayır. Görevler ve ganimet eklentinin içindedir. Ötekiler yalnızca üstüne ekler.
+
+**Diğer oyunculara kendiliğinden yazar mı?**
+Siz işaretlemedikçe hayır. Otomatik mesajlar başta kapalıdır; yalnızca zindan ve Grup Bulucu kutusu işaretliyken şehirde ya
+da portal ve summon satarken de gönderilmez.
+
+**Oyuncuları benim yerime rapor eder mi?**
+Hayır. Oyunun kendi rapor penceresini açabilir. Gerisi size kalmıştır.
+
+**İşaretlenen zar, ninja kanıtı mı?**
+Hayır. Eşyanın o sınıfa uymadığını gösterir. Önce sorun, grup öyle anlaşmış olabilir.
+
+**Tur penceresinden nasıl kurtulurum?**
+Kapatın ya da `/dbf run auto` yazın, bir daha kendiliğinden açılmaz.
+
+**Bir listede eksik ya da yanlış mı var?**
+Zindanı ve eşyayı ya da görevi yazın. WoW Forever yeni bir oyun, listeleri hâlâ büyüyor.
+
+## Geri bildirim
+
+[GitHub](https://github.com/aktalaybilisim/DungeonBookForever/issues) üzerinden yazın. Oyun bir
+işlemi engellediyse `/dbf log` çıktısını da ekleyin.
+
+Ganimet ve görev listeleri [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings) (MIT) ve
+[Efficient Games EG Link](https://github.com/JIVESCORP/eg-link-output-wowf) (CC BY 4.0) verilerinden yapılmıştır.
+
+## Lisans
+
+Kod ve logo: Telif hakkı (c) 2026 aktalaybilisim. Tüm hakları saklıdır, bkz. [LICENSE](LICENSE). `DungeonLoot.lua`,
+`DungeonQuests.lua` ve `EndgameData.lua` içindeki listeler yukarıdaki kaynaklardan yapılmıştır; bildirimleri
+[THIRD-PARTY-NOTICES.txt](DungeonBookForever/THIRD-PARTY-NOTICES.txt) dosyasındadır.

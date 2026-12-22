@@ -1,0 +1,163 @@
+<p align="center"><img src="media/DungeonBookForever_logo-400.png" width="320" alt="Dungeon Book Forever"></p>
+
+# Dungeon Book Forever
+
+**English** | [Türkçe](README.tr.md)
+
+Version 0.1.0
+
+**Every dungeon in one book: quests, bosses, loot and the way there.** For WoW Forever (1.60.1) and WoW Classic Era (1.15.9).
+
+![Every dungeon in one book](media/gallery/01_hero.jpg)
+
+Open the book, click a dungeon, and you see what it has for you: the quests you can take and who gives them, every boss
+and what it drops, and the way to the entrance. Go in, and a small window keeps your time, your gold and the loot rolls.
+
+No more alt-tabbing to a website before each run. No more finding out inside that everyone else has three quests more. No
+more arguing about who rolled what.
+
+## In short
+
+- **All the dungeons and raids of your game.** WoW Forever's new ones are in it too.
+- **Quests with their givers.** Also the ones you must do first, so you can collect them all before you go.
+- **Loot by boss.** For your class only, if you like.
+- **Reserves and loot rules.** Say what you came for before the first pull.
+- **Works alone.** No other addon is needed. With Questie, TomTom or Navigator Forever it does more.
+- **Free, no ads.** In English and Turkish.
+
+## A card for every dungeon and raid
+
+![A card for every dungeon and raid](media/gallery/02_book.jpg)
+
+- Each card has the level range, how many of its quests you have done and how many bosses are inside.
+- Dungeons far below your level are hidden until you tick **Show low-level**.
+- Star the ones you run often. Search for a dungeon, a quest, a boss or an item.
+- Prefer rows to pictures? Click **List View**.
+
+## Every quest, before you go in
+
+![Every quest, before you go in](media/gallery/03_quests.jpg)
+
+- Who gives the quest, where they stand and, with **Show rewards**, what you get.
+- Sorted by what to do next: ready to turn in, to pick up outside, to pick up inside, and quests that lead to others.
+- Click a quest for the way to it. Right-click it to share it, drop it or see it on the map.
+- With Questie installed, you see more rewards and longer quest chains.
+
+## Your dungeon, pinned to the screen
+
+![Your dungeon, pinned to the screen](media/gallery/04_tracker.jpg)
+
+Click **Track on Screen** and the list stays while you play. Start the tour and it takes you from one quest giver to the
+next until you have them all.
+
+## What every boss drops
+
+![What every boss drops](media/gallery/05_loot.jpg)
+
+- Bosses, rares, chests and trash, with the slot and item level of each drop.
+- **Only for me** hides what your class cannot use.
+- Add items to your favourites and find them all on one page.
+- On WoW Forever, an item's tooltip can also say how often players saw it: "Dropped in 3 of 6 recorded lootings". These
+  are small numbers from real players, not official drop rates.
+
+## Reserve an item with a right click
+
+![Reserve an item with a right click](media/gallery/06_reserve.jpg)
+
+- **You lead?** Tell the group which items are reserved, and your loot rules: main spec first, bind on equip items, chests.
+- **You join?** Ask the leader for your item, or ask the group for its rules.
+- **Messages wait for your click.** You can have it whisper players who join, or the leader when you join. All of that
+  is off until you tick it.
+
+## Your run, with every roll
+
+- The window opens as you enter a dungeon, with the time, the bosses killed and left, your gold and your experience.
+- Click a boss to see its drops.
+- Every loot roll of the group stays in a list: who rolled Need or Greed, how much, and who won.
+- Your last 30 runs are kept, for each character.
+
+**Need rolls that look wrong** are marked: a warrior on a wand, for example. A doubtful one only gets a question mark, and
+your own rolls are never marked. You decide what to do: show the rolls to your group, or put the player on a list of your
+own that warns you the next time you meet. Nothing is sent before you say yes.
+
+## Tier sets for all nine classes
+
+![Tier sets for all nine classes](media/gallery/07_tiers.jpg)
+
+Tier 0, Tier 0.5 and Tier 1 on WoW Forever, with Tier 2 on Classic Era. For each piece: the boss or quest it comes from, and
+whether you have it.
+
+![The Tier 0.5 chain, step by step](media/gallery/08_chain.jpg)
+
+The Tier 0.5 chain is a page of its own: 29 quests for your class and faction, with the one you are on. On WoW Forever,
+the Tier 1 token quests are there too.
+
+## Undermine Reals (WoW Forever)
+
+![Spend your Undermine Reals well](media/gallery/09_reals.jpg)
+
+How many you have, everything Pix Xizzix in Booty Bay sells for them, and which bosses still give you one today.
+
+## It shows you the way
+
+![It shows you the way](media/gallery/10_map.jpg)
+
+Click a quest, an entrance or a vendor, and it is marked on the game's own map, and in TomTom if you have it. The picture
+shows our other addon, Navigator Forever: with it you also get the road and an arrow.
+
+## Getting started
+
+1. Install and start the game.
+2. Type `/dbf`, or click the button at the minimap.
+3. Click a dungeon, then **Next Step (Tour)** to collect its quests.
+4. Go in. The run window opens by itself.
+
+| Command | What it does |
+| --- | --- |
+| `/dbf` | opens the book |
+| `/dbf brd` | opens one dungeon, by its name or short name |
+| `/dbf run` | shows or hides the run window |
+| `/dbf run auto` | stops or lets it open by itself |
+| `/dbf history` | shows your past runs |
+| `/dbf tiers` | shows the tier sets |
+| `/dbf reals` | shows the Undermine Reals (WoW Forever) |
+| `/dbf hr` | shows your reserved items and loot rules |
+| `/dbf ninja` | shows your own blacklist |
+| `/dbf reset` | puts the windows back in their first place |
+| `/dbf icon` | shows or hides the minimap button |
+| `/dbf lang en` | changes the language (`en` or `tr`) |
+
+## Questions
+
+**Do I need Questie or Navigator Forever?**
+No. The quests and the loot are in the addon. The others only add to it.
+
+**Does it write to other players by itself?**
+Not unless you tick it. Automatic messages are off at first, and with **Only auto-send inside Dungeon or Group Finder**
+ticked they are not sent in cities or while you sell portals and summons.
+
+**Does it report players for me?**
+No. It can open the game's own report window. The rest is up to you.
+
+**Is a marked roll proof of a ninja?**
+No. It means that the item does not fit the class. Ask first: the group may have agreed to it.
+
+**How do I get rid of the run window?**
+Close it, or type `/dbf run auto` and it no longer opens by itself.
+
+**Something is missing or wrong in a list?**
+Tell us the dungeon and the item or quest. WoW Forever is new, and its lists still grow.
+
+## Feedback
+
+Open an issue on [GitHub](https://github.com/aktalaybilisim/DungeonBookForever/issues). If the
+game blocked something, add what `/dbf log` prints.
+
+Loot and quest lists are made from [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings) (MIT) and
+[Efficient Games EG Link](https://github.com/JIVESCORP/eg-link-output-wowf) (CC BY 4.0).
+
+## License
+
+The code and the logo: Copyright (c) 2026 aktalaybilisim. All rights reserved, see [LICENSE](LICENSE). The lists in
+`DungeonLoot.lua`, `DungeonQuests.lua` and `EndgameData.lua` are made from the sources above, whose notices are in
+[THIRD-PARTY-NOTICES.txt](DungeonBookForever/THIRD-PARTY-NOTICES.txt).

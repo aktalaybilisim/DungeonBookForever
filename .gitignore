@@ -1,0 +1,15 @@
+node_modules/
+.release/
+*.zip
+.claude/
+graphify-out/
+
+.cache/
+__pycache__/
+
+# the game's own fonts for the picture cards: never published
+tools/gallery/src/_*
+
+# internal notes: agent instructions, handoffs, prompts
+AGENTS.md
+.private/

@@ -1,0 +1,13 @@
+﻿{
+  "name": "DungeonBookForever-tests",
+  "private": true,
+  "description": "Lua 5.1 syntax check of DungeonBookForever, unit tests and a fake-game run (fengari = Lua 5.3 in JS)",
+  "scripts": {
+    "test": "node check.js ../../DungeonBookForever && node sim.js ../../DungeonBookForever",
+    "globals": "node globals.js ../../DungeonBookForever"
+  },
+  "dependencies": {
+    "fengari": "^0.1.5",
+    "luaparse": "^0.3.1"
+  }
+}
