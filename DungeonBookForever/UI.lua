@@ -674,14 +674,35 @@ function H.paintMiniButton(b, minimized)
 	b._minimized = minimized
 end
 
-function H.pinTopRight(f, pointKey)
-	if f:GetPoint() == "TOPRIGHT" then return end
-	local x, y = f:GetRight(), f:GetTop()
-	if x and y and ns.db then
-		f:ClearAllPoints()
-		f:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", x, y)
-		ns.db[pointKey] = { "TOPRIGHT", "BOTTOMLEFT", x, y }
+-- The place of a window that stays on the screen: { point, relativePoint, x, y } in UIParent's units, whatever its size.
+-- ns.EditMode keeps one for each Edit Mode layout; without it there is the plain setting alone.
+function UI.placeScreenWindow(f, useSaved, point, x, y)
+	local s = f:GetScale() or 1
+	local key = f._pointKey
+	local pt = useSaved and (ns.EditMode and ns.EditMode.savedPlace(key) or not ns.EditMode and ns.db and ns.db[key]) or nil
+	f:ClearAllPoints()
+	if pt and pt[1] then
+		f:SetPoint(pt[1], UIParent, pt[2] or pt[1], (pt[3] or 0) / s, (pt[4] or 0) / s)
+	else
+		f:SetPoint(point, UIParent, point, x / s, y / s)
 	end
+	if f._onReposition then f._onReposition(f) end
+end
+
+-- Saves where a window is now and hangs it there by its top: its height changes, and it grows downwards
+function UI.saveScreenPlace(f)
+	local s = f:GetScale() or 1
+	local l, r, t = f:GetLeft(), f:GetRight(), f:GetTop()
+	if not (l and r and t and ns.db) then return end
+	l, r, t = l * s, r * s, t * s
+	local w, h = UIParent:GetSize()
+	local mid = (l + r) / 2 - w / 2
+	local point, x = "TOP", mid
+	if l < w - r and l < math.abs(mid) then point, x = "TOPLEFT", l
+	elseif w - r < math.abs(mid) then point, x = "TOPRIGHT", r - w end
+	local place = { point, point, x, t - h }
+	if ns.EditMode then ns.EditMode.savePlace(f._pointKey, place) else ns.db[f._pointKey] = place end
+	UI.placeScreenWindow(f, true)
 end
 
 function H.placeScreenWindow(f, pointKey)
@@ -692,29 +713,53 @@ function H.placeScreenWindow(f, pointKey)
 	return true
 end
 
-function H.makeScreenWindow(name, w, h, pointKey, pinTop)
-	local f = CreateFrame("Frame", name, UIParent, BD)
+function H.makeScreenWindow(name, w, h, pointKey, minimal)
+	local holder = CreateFrame("Frame", nil, UIParent) -- (hidden and shown by "when to show": EditMode.lua)
+	holder:SetAllPoints(UIParent)
+	holder:SetScript("OnHide", function() -- the menus opened from it are not its children
+		H.closeDungeonPicker()
+		if W.questCtxMenu and W.questCtxMenu:IsShown() then H.closeQuestContextMenu() end
+		if ns.RunUI then ns.RunUI.closeRollMenu(); ns.RunUI.closeLootMenu() end
+	end)
+	local f = CreateFrame("Frame", name, holder, BD)
+	f._holder, f._pointKey = holder, pointKey
 	f:SetSize(w, h)
 	f:SetFrameStrata("LOW")
 	f:SetClampedToScreen(true)
 	f:SetMovable(true)
+	if f.SetDontSavePosition then f:SetDontSavePosition(true) end
 	f:EnableMouse(true)
 	f:RegisterForDrag("LeftButton")
-	styleCamelotWindow(f)
-	if f._borderFrame then f._borderFrame:SetFrameLevel((f:GetFrameLevel() or 1) + 3) end
-	f:SetScript("OnDragStart", function(self) self:StartMoving() end)
-	f:SetScript("OnDragStop", function(self)
-		self:StopMovingOrSizing()
-		if self.SetUserPlaced then self:SetUserPlaced(false) end
-		if ns.db then
-			local p, _, rp, x, y = self:GetPoint()
-			ns.db[pointKey] = { p, rp, x, y }
-			if pinTop then H.pinTopRight(self, pointKey) end
+	if minimal then
+		if f.SetBackdrop then
+			f:SetBackdrop({
+				bgFile = TIP_BG, edgeFile = TIP_BDR,
+				tile = true, tileSize = 16, edgeSize = 10,
+				insets = { left = 3, right = 3, top = 3, bottom = 3 },
+			})
+			f:SetBackdropColor(0.05, 0.05, 0.06, 0.92)
+			f:SetBackdropBorderColor(0.46, 0.40, 0.30, 0.92)
 		end
+	else
+		styleCamelotWindow(f)
+		if f._borderFrame then f._borderFrame:SetFrameLevel((f:GetFrameLevel() or 1) + 3) end
+	end
+	local function drop(self)
+		if not self._moving then return end
+		self._moving = nil
+		self:StopMovingOrSizing()
+		UI.saveScreenPlace(self)
+	end
+	f:SetScript("OnDragStart", function(self)
+		self:SetMovable(true) -- (LibEditMode leaves it off)
+		self:StartMoving()
+		self._moving = true
 	end)
+	f:SetScript("OnDragStop", drop)
+	f:HookScript("OnHide", drop) -- (hidden in the middle of a drag: it would stay on the mouse)
 	local icon = f:CreateTexture(nil, "ARTWORK")
-	icon:SetSize(18, 18)
-	icon:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -9)
+	icon:SetSize(minimal and 16 or 18, minimal and 16 or 18)
+	icon:SetPoint("TOPLEFT", f, "TOPLEFT", minimal and 8 or 10, minimal and -6 or -9)
 	f._icon = icon
 	return f
 end
@@ -2493,7 +2538,7 @@ end
 
 function H.buildDungeonTracker()
 	local K = H.TRACKER
-	local f = H.makeScreenWindow("DungeonBookForeverTracker", K.w, K.head + K.empty, "dungeonTrackerPoint", true)
+	local f = H.makeScreenWindow("DungeonBookForeverTracker", K.w, K.head + K.empty, "dungeonTrackerPoint")
 
 	local close = H.makeRedButton(f, H.RED_BUTTON.close, function() H.trackDungeon(nil) end)
 	close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -5, -6)
@@ -2703,9 +2748,7 @@ end
 function UI.resetDungeonTrackerPosition(useSaved)
 	local f = W.dungeonTracker
 	if not f then return end
-	if not H.placeScreenWindow(f, useSaved and "dungeonTrackerPoint") then
-		f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 190, -200)
-	end
+	UI.placeScreenWindow(f, useSaved, "TOPLEFT", 190, -200)
 end
 
 function H.getTrackerRow(f, i)
@@ -2845,6 +2888,11 @@ function H.paintDungeonTracker()
 	for _, d in ipairs(key and Core.getDungeonList() or {}) do
 		if d.key == key then dungeon = d end
 	end
+	local example = false
+	if not key and ns.EditMode and ns.EditMode.isEditing() then -- nothing pinned: one to see where the window will be
+		dungeon = Core.getDungeonList()[1]
+		example = dungeon ~= nil
+	end
 	if not dungeon then
 		H.closeDungeonPicker()
 		f._dungeon, f._sum, f._items = nil, nil, {}
@@ -2883,7 +2931,7 @@ function H.paintDungeonTracker()
 
 	setTextureOrAtlas(f._icon, dungeon.isRaid and "Raid" or "Dungeon",
 		dungeon.isRaid and "Interface\\Minimap\\Raid_Icon" or "Interface\\Minimap\\Dungeon_Icon")
-	f._title:SetText(T(dungeon.name))
+	f._title:SetText(T(dungeon.name .. (example and L(" (örnek)", " (example)") or "")))
 	local maxTitleW = K.w - 132
 	f._title:SetWidth(math.max(40, math.min(maxTitleW, math.ceil(H.textWidth(f._title)) + 2)))
 	local done = sum and sum.completed or 0
@@ -5266,6 +5314,7 @@ function UI.refreshAll()
 	UI.updateDungeonTracker()
 	UI.updateMapPin()
 	if ns.RunUI and ns.RunUI.refreshAll then ns.RunUI.refreshAll() end
+	if ns.EditMode then ns.EditMode.refreshTexts() end
 end
 
 function UI.init()

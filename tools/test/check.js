@@ -14,6 +14,9 @@ for (const f of luaFiles(dir)) {
 		if (src.includes("WHITE8X8")) {
 			failed = true;
 			console.log("FAIL " + f + ": uses WHITE8X8 (forbidden — use Blizzard textures/atlases only)");
+		} else if (src.includes("SetColorTexture") && f !== "Snap.lua" && !f.startsWith("libs/")) {
+			failed = true;
+			console.log("FAIL " + f + ": uses SetColorTexture (flat colours are forbidden; only Snap.lua's guide lines, as the game draws them)");
 		} else {
 			console.log("OK   " + f);
 		}

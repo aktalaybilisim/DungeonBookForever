@@ -34,5 +34,8 @@ SOFTWARE.
    observed item drops recorded for bosses on WoW Forever. Data from Efficient Games
    (https://efficient.games), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 
+3. LibEditMode (https://github.com/p3lim-wow/LibEditMode), Copyright (c) 2022-2026 Adrian L Lange: the boxes in the
+   game's Edit Mode. Shipped unmodified in libs/LibEditMode, with its license in LICENSE.txt there.
+
 World of Warcraft, its names and its data belong to Blizzard Entertainment. Item details, creature display IDs
 and dungeon encounter IDs come from the game's own tables.

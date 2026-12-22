@@ -217,16 +217,29 @@ function Core.estimateLocDistance(loc)
 	return 2, nil
 end
 
-function Core.formatMoney(copper, useTextures)
+function Core.formatMoney(copper, useTextures, compact)
 	local c = tonumber(copper) or 0
 	if c <= 0 then return nil end
-	if useTextures and GetCoinTextureString then
-		local ok, s = pcall(GetCoinTextureString, c)
-		if ok and type(s) == "string" and s ~= "" then return s end
-	end
 	local g = math.floor(c / 10000)
 	local s = math.floor((c % 10000) / 100)
 	local k = c % 100
+	if useTextures then
+		if not compact then
+			local ci = _G and _G.C_CurrencyInfo
+			local fn = (type(ci) == "table" and ci.GetCoinTextureString) or GetCoinTextureString
+			if type(fn) == "function" then
+				local ok, str = pcall(fn, c)
+				if ok and type(str) == "string" and str ~= "" then return str end
+			end
+		end
+		local parts = {}
+		if g > 0 then parts[#parts + 1] = tostring(g) .. "|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:1:-1|t" end
+		if s > 0 then parts[#parts + 1] = tostring(s) .. "|TInterface\\MoneyFrame\\UI-SilverIcon:12:12:1:-1|t" end
+		if (not compact or g == 0) and (k > 0 or #parts == 0) then
+			parts[#parts + 1] = tostring(k) .. "|TInterface\\MoneyFrame\\UI-CopperIcon:12:12:1:-1|t"
+		end
+		if #parts > 0 then return table.concat(parts, " ") end
+	end
 	local parts = {}
 	if g > 0 then parts[#parts + 1] = string.format("|cffffd700%dg|r", g) end
 	if s > 0 then parts[#parts + 1] = string.format("|cffc7c7cf%ds|r", s) end
@@ -3720,6 +3733,7 @@ local function handleSlash(rawMsg)
 			ns.db.dungeonTrackerPoint = nil
 			ns.db.runHudPoint = nil
 		end
+		if ns.EditMode then ns.EditMode.reset() end
 		if ns.UI and ns.UI.resetDungeonGuidePosition then ns.UI.resetDungeonGuidePosition(false) end
 		if ns.UI and ns.UI.resetDungeonTrackerPosition then ns.UI.resetDungeonTrackerPosition(false) end
 		if ns.RunUI and ns.RunUI.resetRunHudPosition then ns.RunUI.resetRunHudPosition(false) end
@@ -3933,6 +3947,7 @@ on("PLAYER_LOGIN", function()
 	if ns.RunTracker and ns.RunTracker.init then ns.RunTracker.init() end
 	if ns.UI and ns.UI.init then ns.UI.init() end
 	if ns.RunUI and ns.RunUI.init then ns.RunUI.init() end
+	if ns.EditMode then ns.EditMode.init() end
 	watchQuestieStartup()
 	if freshInstall and ns.lang ~= "tr" then
 		Core.print("Type /dbf to open the Dungeon Book. Türkçe arayüz için: /dbf lang tr")

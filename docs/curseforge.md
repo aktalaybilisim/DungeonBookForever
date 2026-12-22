@@ -67,9 +67,10 @@ next until you have them all.
 
 ## Your run, with every roll
 
-- The window opens as you enter a dungeon, with the time, the bosses killed and left, your gold and your experience.
+- A small card opens as you enter a dungeon: the time, your experience, the value of your loot, and the bosses killed and
+  left.
 - Click a boss to see its drops.
-- Every loot roll of the group stays in a list: who rolled Need or Greed, how much, and who won.
+- Click **Rolls** for every loot roll of the group: who rolled Need or Greed, how much, and who won.
 - Your last 30 runs are kept, for each character.
 
 **Need rolls that look wrong** are marked: a warrior on a wand, for example. A doubtful one only gets a question mark, and
@@ -141,6 +142,10 @@ No. It means that the item does not fit the class. Ask first: the group may have
 **How do I get rid of the run window?**
 Close it, or type `/dbf run auto` and it no longer opens by itself.
 
+**How do I move the tracker and the run window?**
+Press Esc and open **Edit Mode**. Drag them there, change their size and choose when they show. Dragging them by the title
+works at any time.
+
 **Something is missing or wrong in a list?**
 Tell us the dungeon and the item or quest. WoW Forever is new, and its lists still grow.
 
@@ -150,7 +155,8 @@ Write a comment here or open an issue on [GitHub](https://github.com/aktalaybili
 game blocked something, add what `/dbf log` prints.
 
 Loot and quest lists are made from [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings) (MIT) and
-[Efficient Games EG Link](https://github.com/JIVESCORP/eg-link-output-wowf) (CC BY 4.0).
+[Efficient Games EG Link](https://github.com/JIVESCORP/eg-link-output-wowf) (CC BY 4.0). Edit Mode support uses
+[LibEditMode](https://github.com/p3lim-wow/LibEditMode), under its own license.
 
 ---
 
@@ -209,9 +215,9 @@ götürür.
 
 ### Turunuz ve bütün zarlar
 
-- Zindana girince pencere açılır: süre, ölen ve kalan bosslar, altınınız ve deneyiminiz.
+- Zindana girince küçük bir kart açılır: süre, deneyiminiz, ganimetinizin değeri, ölen ve kalan bosslar.
 - Düşürdüklerini görmek için bir bossa tıklayın.
-- Gruptaki her ganimet zarı listede kalır: kim Need, kim Greed attı, kaç attı ve kim kazandı.
+- Gruptaki her ganimet zarı için **Zarlar**'a tıklayın: kim Need, kim Greed attı, kaç attı ve kim kazandı.
 - Her karakterin son 30 turu saklanır.
 
 **Yanlış görünen Need zarları** işaretlenir; örneğin değneğe (wand) Need atan bir savaşçı. Şüpheli olan yalnızca soru işareti alır,
@@ -273,6 +279,10 @@ Hayır. Eşyanın o sınıfa uymadığını gösterir. Önce sorun, grup öyle a
 **Tur penceresinden nasıl kurtulurum?**
 Kapatın ya da `/dbf run auto` yazın, bir daha kendiliğinden açılmaz.
 
+**Takipçiyi ve tur penceresini nasıl taşırım?**
+Esc'ye basıp **Düzen Modu**'nu açın. Orada sürükleyin, boyutlarını değiştirin, ne zaman görüneceklerini seçin. Başlıktan
+sürüklemek her zaman çalışır.
+
 **Bir listede eksik ya da yanlış mı var?**
 Zindanı ve eşyayı ya da görevi yazın. WoW Forever yeni bir oyun, listeleri hâlâ büyüyor.
 
@@ -283,3 +293,4 @@ işlemi engellediyse `/dbf log` çıktısını da ekleyin.
 
 Ganimet ve görev listeleri [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings) (MIT) ve
 [Efficient Games EG Link](https://github.com/JIVESCORP/eg-link-output-wowf) (CC BY 4.0) verilerinden yapılmıştır.
+Düzen Modu desteği, kendi lisansıyla [LibEditMode](https://github.com/p3lim-wow/LibEditMode) kütüphanesini kullanır.

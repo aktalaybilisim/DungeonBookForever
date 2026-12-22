@@ -271,4 +271,19 @@ eq(nsF.Util.withGiver("Yuka Screwspigot", "Yuka Screwspigot"), "Yuka Screwspigot
 eq(nsF.Util.withGiver("Dark Iron Legacy", "Franclorn Forgewright"), "Dark Iron Legacy (Franclorn Forgewright)", "Other quests name their NPC")
 eq(nsF.Util.withGiver("Dark Iron Legacy", nil), "Dark Iron Legacy", "No NPC, no brackets")
 
+-- 11. Edit Mode's magnets (Snap.lua) & minimal Run HUD number formatting
+eq(nsF.Util.formatNumberWithCommas(0), "0", "formatNumberWithCommas(0)")
+eq(nsF.Util.formatNumberWithCommas(1597), "1,597", "formatNumberWithCommas(1597)")
+eq(nsF.Util.formatNumberWithCommas(24650), "24,650", "formatNumberWithCommas(24650)")
+eq(nsF.Util.formatNumberWithCommas(125000), "125.0k", "formatNumberWithCommas(125000) compacts huge values")
+do
+	local nsS = {}
+	assert(loadfile(dir .. "/Snap.lua"))("DungeonBookForever", nsS)
+	local d, line = nsS.Snap.axis(803, 1127, 1920, nil, {}, 8)
+	ok(d == -5 and line == 960, "The middle of the screen draws a window 5 px beside it")
+	eq(nsS.Snap.axis(700, 1000, 1920, nil, {}, 8), nil, "Nothing near: it stays")
+	d = nsS.Snap.find({ l = 505, r = 805, b = 400, t = 600 }, { w = 1920, h = 1080, boxes = { { l = 200, r = 500, b = 300, t = 700 } } })
+	eq(d, -5, "It lands against the window beside it")
+end
+
 print("UNIT OK (" .. fCount .. " Forever / " .. cCount .. " Era dungeons; " .. fDisp .. "/" .. cDisp .. " 2D boss portraits; " .. fRates .. "/" .. cRates .. " recorded drops; " .. fQ .. "/" .. cQ .. " built-in quests across " .. fQD .. "/" .. cQD .. " dungeons; " .. #ur.vendorItems .. " Real items / " .. dailyBosses .. " daily bosses / 29 T0.5 steps)")

@@ -4,7 +4,7 @@
 
 [English](README.md) | **Türkçe**
 
-Sürüm 0.1.0
+Sürüm 0.2.0
 
 **Bütün zindanlar tek kitapta: görevler, bosslar, ganimet ve oraya giden yol.** WoW Forever (1.60.1) ve WoW Classic Era (1.15.9) için.
 
@@ -71,9 +71,9 @@ götürür.
 
 ## Turunuz ve bütün zarlar
 
-- Zindana girince pencere açılır: süre, ölen ve kalan bosslar, altınınız ve deneyiminiz.
+- Zindana girince küçük bir kart açılır: süre, deneyiminiz, ganimetinizin değeri, ölen ve kalan bosslar.
 - Düşürdüklerini görmek için bir bossa tıklayın.
-- Gruptaki her ganimet zarı listede kalır: kim Need, kim Greed attı, kaç attı ve kim kazandı.
+- Gruptaki her ganimet zarı için **Zarlar**'a tıklayın: kim Need, kim Greed attı, kaç attı ve kim kazandı.
 - Her karakterin son 30 turu saklanır.
 
 **Yanlış görünen Need zarları** işaretlenir; örneğin değneğe (wand) Need atan bir savaşçı. Şüpheli olan yalnızca soru işareti alır,
@@ -143,6 +143,10 @@ Hayır. Eşyanın o sınıfa uymadığını gösterir. Önce sorun, grup öyle a
 **Tur penceresinden nasıl kurtulurum?**
 Kapatın ya da `/dbf run auto` yazın, bir daha kendiliğinden açılmaz.
 
+**Takipçiyi ve tur penceresini nasıl taşırım?**
+Esc'ye basıp **Düzen Modu**'nu açın. Orada sürükleyin, boyutlarını değiştirin, ne zaman görüneceklerini seçin. Başlıktan
+sürüklemek her zaman çalışır.
+
 **Bir listede eksik ya da yanlış mı var?**
 Zindanı ve eşyayı ya da görevi yazın. WoW Forever yeni bir oyun, listeleri hâlâ büyüyor.
 
@@ -153,6 +157,7 @@ işlemi engellediyse `/dbf log` çıktısını da ekleyin.
 
 Ganimet ve görev listeleri [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings) (MIT) ve
 [Efficient Games EG Link](https://github.com/JIVESCORP/eg-link-output-wowf) (CC BY 4.0) verilerinden yapılmıştır.
+Düzen Modu desteği, kendi lisansıyla [LibEditMode](https://github.com/p3lim-wow/LibEditMode) kütüphanesini kullanır.
 
 ## Lisans
 

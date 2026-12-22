@@ -1,6 +1,6 @@
 local ADDON, ns = ...
 
-ns.VERSION = "0.1.0"
+ns.VERSION = "0.2.0"
 ns.LOGO = "Interface\\AddOns\\DungeonBookForever\\Media\\Logo"
 
 -- Client detection: WoW Forever (Camelot, interface 16000..20499) vs Classic Era (115xx)
@@ -48,6 +48,8 @@ ns.DEFAULTS = {
 	dungeonGuideView = "cards",
 	dungeonFavs = {},
 	dungeonTrackerPoint = nil,
+	dungeonTrackerScale = 1,
+	dungeonTrackerWhen = "always",
 	dungeonTrackerMinimized = false,
 	dungeonTrackerShowDone = false,
 	dungeonTrackerShowRewards = false,
@@ -55,7 +57,11 @@ ns.DEFAULTS = {
 	hideLowLevelQuests = false,
 	runHudAutoOpen = true,
 	runHudPoint = nil,
-	runHudMinimized = false,
+	runHudScale = 1,
+	runHudWhen = "always",
+	editPlaces = {},
+	runHudExpanded = false,
+	runHudIncludeVendor = true,
 	ninjaList = {},
 	reserveAutoLeaderWhisper = false,
 	reserveAutoDungeonLfgOnly = true,
@@ -198,6 +204,17 @@ function Util.formatCompactNumber(n)
 		return string.format("%.2fk", v / 1000)
 	end
 	return tostring(floor(v + 0.5))
+end
+
+function Util.formatNumberWithCommas(n)
+	local v = floor(math.max(0, tonumber(n) or 0) + 0.5)
+	if v >= 100000 then
+		return Util.formatCompactNumber(v)
+	end
+	local s = tostring(v)
+	if #s <= 3 then return s end
+	local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+	return out
 end
 
 function Util.stripEscapes(s)

@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.2.0
+
+- **A smaller run window**: time, experience, loot value and the boss portraits on one small card. At level 60 the bosses
+  killed take the place of the experience.
+- **Rolls**, **Ninja** and **Rules** on the card open a panel with the loot rolls and the group's rules. It opens upwards when
+  the window is low on the screen.
+- **Loot value** now counts what your looted items sell for, too. Right-click it for the gold alone.
+- A reset button beside the dungeon's name saves the run and starts a new one.
+- The menus and tooltips of the run window open to the side that has room.
+- **Edit Mode**: the dungeon tracker and the run window are now moved in the game's Edit Mode (Esc > Edit Mode). They snap
+  to the grid, the middle of the screen and the frames beside them, and each Edit Mode layout keeps its own places.
+- Choose there how big each window is (50% to 150%) and when it shows: always, out of a fight, or for the tracker also only
+  inside or only outside dungeons.
+- Dragging a window by its title still works and now snaps too. `/dbf reset` puts them back in every layout.
+
+### Türkçe
+
+- **Daha küçük tur penceresi**: süre, deneyim, ganimet değeri ve boss portreleri tek küçük kartta. 60. seviyede deneyimin
+  yerini kesilen bosslar alıyor.
+- Karttaki **Zarlar**, **Ninja** ve **Kurallar**, zar atışlarını ve grubun kurallarını gösteren bir panel açıyor. Pencere
+  ekranın altındaysa panel yukarı açılıyor.
+- **Ganimet** artık topladığınız eşyaların satıcı değerini de sayıyor. Yalnızca altını görmek için sağ tıklayın.
+- Zindan adının yanındaki sıfırlama düğmesi turu kaydedip yenisini başlatıyor.
+- Tur penceresinin menüleri ve ipuçları boş yer olan tarafa açılıyor.
+- **Düzen Modu**: zindan takipçisi ve tur penceresi artık oyunun Düzen Modu'nda taşınıyor (Esc > Düzen Modu). Izgaraya,
+  ekranın ortasına ve yanlarındaki çerçevelere yapışıyorlar; her düzen kendi yerlerini saklıyor.
+- Her pencerenin boyutunu (%50 ile %150 arası) ve ne zaman görüneceğini orada seçin: her zaman, savaş dışında, takipçi için
+  ayrıca yalnızca zindan içinde ya da dışında.
+- Başlıktan sürüklemek hâlâ çalışıyor ve artık o da yapışıyor. `/dbf reset` pencereleri bütün düzenlerde ilk yerine koyar.
+
 ## 0.1.0
 
 The first release. Dungeon Book Forever used to be a part of Navigator Forever and is now an addon of its own. It works
@@ -12,8 +42,7 @@ alone, on WoW Forever and on Classic Era.
 - **Tracker and pickup tour**: pin a dungeon to the screen and go from one quest giver to the next.
 - **Bosses and loot**: every drop, how often players saw it fall on WoW Forever where that was recorded, trash drops, a filter for your class and a list of
   favourite items.
-- **Dungeon run window** (`/dbf run`): time, bosses, gold, experience and loot rolls of the run you are in. Finished runs are
-  kept in the Run History (`/dbf history`).
+- **Dungeon run window** (`/dbf run`): compact minimal card with time, XP (or bosses at 60), loot value with coin icons (includes item vendor value; right-click to toggle), 2D boss portraits, header reset icon, and a smart-positioned docked popup drawer for boss drops, rolls, ninja alerts and group rules that opens upward when the card sits near the bottom of the screen and downward when there is room below. Finished runs are kept in the Run History (`/dbf history`).
 - **Reserves and loot rules** (`/dbf hr`): right-click an item to reserve it, then tell the group or ask the leader. When you
   lead a dungeon group, players who join can be told about your reserved items by themselves; this is off until you tick it.
 - **Need rolls that look wrong**: a Need on an item the class cannot use is marked, a doubtful one gets a question mark. Your
@@ -38,8 +67,7 @@ Forever ve Classic Era'yı destekler.
   Questie kuruluysa daha çok ayrıntı görürsün.
 - **Takipçi ve toplama turu**: bir zindanı ekrana sabitle, görev verenleri sırayla dolaş.
 - **Bosslar ve ganimet**: her eşya, WoW Forever'da kaydedildiyse kaç ganimette kaç kez düştüğü, diğer ganimet, sınıfına göre filtre ve favori eşya listesi.
-- **Zindan turu penceresi** (`/dbf run`): içinde olduğun turun süresi, bossları, altını, deneyimi ve zarları. Biten turlar Tur
-  Geçmişi'nde durur (`/dbf history`).
+- **Zindan turu penceresi** (`/dbf run`): süre, XP (60'ta bosslar), sikke ikonlu ganimet değeri (eşya satıcı değeri dahil; sağ tıkla aç/kapat), 2D boss portreleri, başlıkta hızlı sıfırlama ikonu ve ekran konumuna göre otomatik yön değiştiren açılır popup çekmecesiyle (pencere ekranın altındayken yukarı, üstündeyken aşağı açılır; boss ganimetleri, zarlar, ninja uyarıları ve grup kuralları) kompakt minimal kart. Biten turlar Tur Geçmişi'nde durur (`/dbf history`).
 - **Rezerve ve ganimet kuralları** (`/dbf hr`): eşyaya sağ tıklayıp rezerve et, sonra gruba duyur ya da lidere sor. Zindan
   grubunun lideri sensen, katılanlara rezerveli eşyaların otomatik de bildirilebilir; sen kutuyu işaretleyene kadar kapalıdır.
 - **Yanlış görünen Need zarları**: sınıfın kullanamayacağı eşyaya atılan Need işaretlenir, şüpheli olan soru işareti alır. Kendi

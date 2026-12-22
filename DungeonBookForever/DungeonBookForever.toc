@@ -2,7 +2,7 @@
 ## Title: Dungeon Book Forever
 ## Notes: Visual dungeon & raid book with Blizzard artwork cards, quest chains, boss loot, trash drops and on-screen dungeon tracker.
 ## Notes-trTR: Blizzard görselli zindan & baskın kitabı, görev zincirleri, boss ganimetleri, trash dropları ve ekran takipçisi.
-## Version: 0.1.0
+## Version: 0.2.0
 ## Author: aktalaybilisim
 ## SavedVariables: DungeonBookForeverDB
 ## SavedVariablesPerCharacter: DungeonBookForeverCharDB
@@ -11,6 +11,9 @@
 ## AddonCompartmentFunc: DungeonBookForever_OnAddonCompartmentClick
 ## X-License: All Rights Reserved
 ## X-Website: https://github.com/aktalaybilisim/DungeonBookForever
+
+libs\LibEditMode\namespaced.lua
+libs\LibEditMode\embed.xml
 
 Data.lua
 DungeonLoot.lua
@@ -21,3 +24,5 @@ RunTracker.lua
 UI.lua
 RunUI.lua
 EndgameUI.lua
+Snap.lua
+EditMode.lua

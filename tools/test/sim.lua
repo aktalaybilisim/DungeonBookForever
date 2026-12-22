@@ -117,6 +117,7 @@ local function makeEnv(opts)
 		function r:SetTexCoord(l, rt, t, b) self._tc = { l, rt, t, b } end
 		function r:SetGradient(orient, c1, c2) self._grad = { orient, c1, c2 } end
 		function r:SetGradientAlpha(orient, ...) self._gradAlpha = { orient, ... } end
+		function r:SetColorTexture() end -- Snap.lua's red lines, as the game's own (check.js forbids it elsewhere)
 		function r:SetHorizTile() end
 		function r:SetVertTile() end
 		function r:SetVertexColor() end
@@ -166,7 +167,18 @@ local function makeEnv(opts)
 		end
 		function f:SetShown(v) if v then self:Show() else self:Hide() end end
 		function f:IsShown() return self._shown end
-		function f:IsVisible() return self._shown end
+		function f:IsVisible()
+			local p = self
+			while p do
+				if p._shown == false then return false end
+				p = p._parent
+			end
+			return true
+		end
+		function f:GetParent() return self._parent end
+		function f:GetSize() return self._w, self._h end
+		function f:SetScale(v) self._scale = v end
+		function f:GetScale() return self._scale or 1 end
 		function f:IsMouseOver() return false end
 		function f:SetAlpha(a) self._alpha = a end
 		function f:GetAlpha() return self._alpha end
@@ -199,8 +211,8 @@ local function makeEnv(opts)
 		function f:EnableMouseWheel() end
 		function f:RegisterForClicks() end
 		function f:RegisterForDrag() end
-		function f:StartMoving() end
-		function f:StopMovingOrSizing() end
+		function f:StartMoving() self._onMouse = true end
+		function f:StopMovingOrSizing() self._onMouse = false end
 		function f:SetUserPlaced() end
 		function f:Raise() end
 		function f:SetBackdrop(b) self._backdrop = b end
@@ -309,6 +321,7 @@ local function makeEnv(opts)
 		function f:GetModelFileID() return self._creatureId and state.modelFileId or nil end
 		function f:SetPortraitZoom(z) self._zoom = z end
 
+		if opts.editMode then opts.editMode(f, tmpl) end
 		if name then _G[name] = f end
 		frames[#frames + 1] = f
 		return f
@@ -319,14 +332,15 @@ local function makeEnv(opts)
 		"DungeonBookForeverDB", "DungeonBookForeverCharDB", "DungeonBookForeverAPI",
 		"DungeonBookForeverFrame", "DungeonBookForeverTracker", "DungeonBookForeverPicker",
 		"DungeonBookForeverQuestMenu", "DungeonBookForeverLootTooltip", "DungeonBookForeverTipPortrait",
-		"DungeonBookForeverMinimapButton", "DungeonBookForeverRunFrame", "DungeonBookForeverExposeFrame",
+		"DungeonBookForeverMinimapButton", "DungeonBookForeverRunFrame", "DungeonBookForeverRunDrawer", "DungeonBookForeverExposeFrame",
 		"DungeonBookForeverRollMenu", "DungeonBookForeverLootMenu", "DungeonBookForeverMapPin", "DungeonBookForeverClassMenu", "DungeonBookForeverScanTooltip", "NavigatorForeverAPI", "QuestieLoader", "Questie", "TomTom",
 		"PortalForeverDB", "SummonForeverDB", "C_LFGList", "GetLFGMode", "C_CurrencyInfo", "GetItemCount",
 		"C_LootHistory", "C_CombatLog", "CombatLogGetCurrentEventInfo", "GetItemStats", "C_ChatInfo",
 		"C_FriendList", "C_ReportSystem", "ReportFrame", "ReportInfo", "PlayerLocation", "Enum",
 		"TooltipDataProcessor", "SetPortraitTextureFromCreatureDisplayID", "ResetInstances", "hooksecurefunc",
 		"SLASH_DUNGEONBOOKFOREVER1", "SLASH_DUNGEONBOOKFOREVER2", "SLASH_DUNGEONBOOKFOREVERD1", "SLASH_DUNGEONBOOKFOREVERZ1",
-		"SLASH_DUNGEON1", "SLASH_ZINDAN1",
+		"SLASH_DUNGEON1", "SLASH_ZINDAN1", "EditModeManagerFrame", "EditModeSystemSettingsDialog", "EventRegistry",
+		"EditModeMagnetismManager", "ForeverSnapFrames", "IsMouseButtonDown", "C_EditMode",
 	}
 	for _, k in ipairs(resetKeys) do _G[k] = nil end
 
@@ -779,10 +793,15 @@ local function makeEnv(opts)
 		}
 	end
 
+	if opts.editGame then opts.editGame(state) end
+	if opts.db then _G.DungeonBookForeverDB = opts.db end
 	local ns = {}
 	for _, f in ipairs(FILES) do
-		local fn = assert(loadfile(DIR .. "/" .. f))
-		fn(ADDON, ns)
+		-- without Edit Mode the library stops at its first line that needs it, as in the game
+		if opts.editGame or not f:find("^libs/") or f:find("namespaced") then
+			local fn = assert(loadfile(DIR .. "/" .. f))
+			fn(ADDON, ns)
+		end
 	end
 
 	local function fire(ev, ...)
@@ -1161,11 +1180,15 @@ do
 	for _, fr in ipairs(env.frames) do if fr._type == "PlayerModel" then pmCount = pmCount + 1 end end
 	eq(pmCount, 0, "Zero PlayerModel frames created for Run HUD boss portraits")
 
-	-- Inline Boss Loot Drawer: left-clicking a boss avatar shows ONLY that boss's drops inside Run HUD (Book stays closed!)
+	-- Inline Boss Loot Drawer: left-clicking a boss avatar when HUD is in lower half (above action bars) opens UPWARD & on MEDIUM strata
 	local av1 = hud._avatars[1]
 	ok(av1 and av1:IsShown(), "First boss avatar button visible")
+	hud._top = 300 -- lower third of 1080px screen (right above bottom action bars & bags)
 	av1:GetScript("OnClick")(av1, "LeftButton")
 	ok(hud._bossLootBox and hud._bossLootBox:IsShown(), "Left-clicking boss avatar opens inline Boss Loot drawer")
+	eq(hud._drawer._dir, "UP", "Boss Loot drawer opens UPWARD when HUD sits in lower half of screen (never behind action bars)")
+	eq(hud._drawer._strata, "MEDIUM", "Popup drawer uses MEDIUM strata so it renders above low-strata action bars")
+	hud._top = 700
 	ok(not (_G.DungeonBookForeverFrame and _G.DungeonBookForeverFrame:IsShown()), "Left-click keeps full Dungeon Book closed")
 	local inlineLootRow = hud._bossLootRows[1]
 	ok(inlineLootRow and inlineLootRow:IsShown() and inlineLootRow._item ~= nil, "Inline drawer shows clicked boss's drops")
@@ -1218,6 +1241,19 @@ do
 	eq(run.xpGained, 450, "XP wraparound on level up (1000-900)+350 = 450")
 	eq(run.levelsGained, 1, "Level-up counted")
 
+	-- Minimal Run HUD KPI layout: compact width, Loot value includes vendorCopper with coin icons, Right-click toggles vendor value
+	ok(hud:GetWidth() <= 272 and not hud._scroll:IsShown(), "Run HUD opens in minimal card mode by default (rolls drawer collapsed)")
+	ok(hud._goldBtn._lbl:GetText():find("UI-GoldIcon", 1, true) ~= nil, "Loot value renders Blizzard coin textures")
+	ok(hud._goldBtn._lbl:GetText():find("1|TInterface\\MoneyFrame\\UI-GoldIcon", 1, true) ~= nil
+		and hud._goldBtn._lbl:GetText():find("84|TInterface\\MoneyFrame\\UI-SilverIcon", 1, true) ~= nil,
+		"Loot value includes looted + quest + vendor value by default (1g 84s)")
+	hud._goldBtn:GetScript("OnClick")(hud._goldBtn, "RightButton")
+	eq(ns.db.runHudIncludeVendor, false, "Right-clicking Loot value disables vendor value")
+	ok(hud._goldBtn._lbl:GetText():find("75|TInterface\\MoneyFrame\\UI-SilverIcon", 1, true) ~= nil,
+		"Loot value updates immediately to exclude vendor value (1g 75s)")
+	hud._goldBtn:GetScript("OnClick")(hud._goldBtn, "RightButton")
+	eq(ns.db.runHudIncludeVendor, true, "Second right-click re-enables vendor value")
+
 	-- Loot Rolls & Ninja Detection
 	local leatherLink = env.state.itemCache[10399][2]
 	env.state.activeRollInfo[11] = { icon = 132641, name = "Blackened Defias Armor", quality = 3, link = leatherLink }
@@ -1261,9 +1297,42 @@ do
 	eq(run.rolls[2].winner, "IronTank", "Modern C_LootHistory captured winner")
 	eq(run.rolls[2].ninjaLevel, 0, "Warrior winning 2H Axe is clean")
 
-	-- Expose Dialog, Group Share, Trade Chat-Prepare (no auto-spam!), Blacklist, Ignore, Combat-Guarded Report
-	local row1 = hud._rollRows[2]
-	ok(row1 and row1._entry == r1, "Ninja roll row located in Run HUD")
+	-- Minimal HUD micro-strip flags Ninja (1)!; clicking Rolls opens smart-positioned popup drawer (flips UP near bottom, DOWN near top!)
+	ok(hud._microBar and hud._microBar:IsShown(), "Minimal Run HUD displays slim micro action strip")
+	ok(hud._microNinja._label:GetText():find("Ninja (1)!", 1, true) ~= nil, "Micro strip highlights Ninja (1)! in minimal mode")
+	local baseHudH = hud:GetHeight()
+	hud._top = 180 -- near bottom of 1080px screen (spaceBelow < drawerH)
+	hud._microRolls:GetScript("OnClick")(hud._microRolls)
+	ok(ns.db.runHudExpanded == true and hud._drawer and hud._drawer:IsShown() and hud._scroll:IsShown(),
+		"Clicking micro Rolls link opens docked popup drawer")
+	eq(hud:GetHeight(), baseHudH, "Opening Rolls popup keeps minimal HUD card height fixed (no downward overflow)")
+	eq(hud._drawer._dir, "UP", "Popup drawer opens UPWARD when HUD sits near the bottom of the screen")
+	local dp1, _, dp3 = hud._drawer:GetPoint()
+	ok(dp1 == "BOTTOMLEFT" and dp3 == "TOPLEFT", "Upward popup anchors BOTTOMLEFT -> TOPLEFT above HUD")
+	-- Moving HUD near top and firing OnDragStop flips popup cleanly DOWNWARD
+	hud._top = 920
+	for _, fn in ipairs(hud._hooks.OnDragStop or {}) do fn(hud) end
+	eq(hud._drawer._dir, "DOWN", "Dragging HUD near top of screen flips popup drawer DOWNWARD")
+	-- The whole UI hidden (Alt+Z) runs OnHide too, with the drawer itself still shown: nothing may change
+	hud._drawer:GetScript("OnHide")(hud._drawer)
+	ok(ns.db.runHudExpanded == true, "Hiding the UI around the drawer does not close it")
+	hud._drawer:Hide()
+	ok(ns.db.runHudExpanded == false and hud._mini._minimized == true, "Esc closes the drawer and the button follows")
+	do -- without a run there is nothing to open, and the click must not wait for the next dungeon
+		local RT, real = ns.RunTracker, ns.RunTracker.getActiveRun
+		RT.getActiveRun = function() return nil end
+		for _, b in ipairs({ hud._microRolls, hud._microNinja, hud._mini }) do b:GetScript("OnClick")(b) end
+		RT.getActiveRun = real
+		ok(ns.db.runHudExpanded == false, "The run window's buttons change nothing outside a run")
+	end
+	hud._microRolls:GetScript("OnClick")(hud._microRolls)
+	ok(hud._drawer:IsShown(), "Rolls opens the drawer again")
+	local cleanRow, ninjaRow = hud._rollRows[1], hud._rollRows[2]
+	ok(cleanRow and cleanRow._entry == run.rolls[2] and not cleanRow._expBtn:IsShown() and not cleanRow._repBtn:IsShown(),
+		"Clean roll row hides Expose/Report buttons in minimal HUD to avoid clutter")
+	local row1 = ninjaRow
+	ok(row1 and row1._entry == r1 and row1._expBtn:IsShown() and row1._repBtn:IsShown(),
+		"Ninja roll row located in expanded Run HUD with 1-click Expose & Report buttons")
 	row1._expBtn:GetScript("OnClick")(row1._expBtn)
 	local expDlg = _G.DungeonBookForeverExposeFrame
 	ok(expDlg and expDlg:IsShown(), "Clicking Expose opens DungeonBookForeverExposeFrame")
@@ -1839,7 +1908,10 @@ do
 	RT.removeReserve(17742)
 	local run = RT.getActiveRun()
 	local hud = _G.DungeonBookForeverRunFrame
-	ok(hud and hud:IsShown() and hud._hrBar and hud._hrBar:IsShown(), "Run HUD displays adaptive Reserve/Rules quick-action bar in group")
+	ok(hud and hud:IsShown() and hud._microBar and hud._microBar:IsShown() and hud._microRules and hud._microRules:IsShown(),
+		"Minimal Run HUD shows subtle HR/Rules trigger in group without bloating height")
+	hud._microRules:GetScript("OnClick")(hud._microRules)
+	ok(hud._hrBar and hud._hrBar:IsShown(), "Clicking micro HR/Rules expands adaptive Reserve/Rules quick-action bar in group")
 	local resItemLink = (env.state.itemCache[resItemID] and env.state.itemCache[resItemID][2])
 		or ("|cff0070dd|Hitem:" .. tostring(resItemID) .. "::::::::60:::::::|h[Reserved Item]|h|r")
 	env.fire("CHAT_MSG_LOOT", "Need Roll - 88 for " .. resItemLink .. " by OtherDps")
@@ -2281,6 +2353,253 @@ do
 	ok(RTE.isBlacklisted("Grom-Firemaw"), "Era: our own realm behind the name changes nothing")
 	eq(RTE.getGroupReserveStatus().members[1].fullName, "Grom-LivingFlame", "Era: whispers carry the realm")
 	_G.GetRealmName = nil
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Scenario 15: The game's Edit Mode, with the real LibEditMode: the tracker and the run window
+do
+	print("Scenario 15: Edit Mode")
+	local layouts = { active = 1, own = {} }
+	-- Frames that know where they are from their first anchor, in their own units, as the game's
+	local function geometry(f, tmpl)
+		local function rect(self) -- left, bottom, width, height in UIParent's units
+			if self == _G.UIParent or self._name == "UIParent" then return 0, 0, 1920, 1080 end
+			if self._allPoints and #self._points == 0 then return rect(self._parent or _G.UIParent) end
+			local p = self._points[1] or { "CENTER" }
+			local point, rel, relPoint, x, y = p[1], p[2], p[3], p[4], p[5]
+			if type(rel) == "number" then rel, relPoint, x, y = nil, nil, p[2], p[3] end
+			local rl, rb, rw, rh = rect(type(rel) == "table" and rel or self._parent or _G.UIParent)
+			relPoint = type(relPoint) == "string" and relPoint or point
+			local k, w, h = self:GetScale(), 0, 0
+			w, h = self._w * k, self._h * k
+			local function at(pt, l, b, ww, hh)
+				return pt:find("LEFT") and l or pt:find("RIGHT") and l + ww or l + ww / 2,
+					pt:find("BOTTOM") and b or pt:find("TOP") and b + hh or b + hh / 2
+			end
+			local ax, ay = at(relPoint, rl, rb, rw, rh)
+			local ox, oy = at(point, 0, 0, w, h)
+			return ax + (x or 0) * k - ox, ay + (y or 0) * k - oy, w, h
+		end
+		function f:GetRect()
+			local k = self:GetEffectiveScale()
+			local l, b, w, h = rect(self)
+			return l / k, b / k, w / k, h / k
+		end
+		function f:GetEffectiveScale() return self:GetScale() end
+		function f:GetSize() local _, _, w, h = self:GetRect() return w, h end
+		function f:GetLeft() return (self:GetRect()) end
+		function f:GetRight() local l, _, w = self:GetRect() return l + w end
+		function f:GetTop() local _, b, _, h = self:GetRect() return b + h end
+		function f:GetBottom() local _, b = self:GetRect() return b end
+		if type(tmpl) == "string" and tmpl:find("^EditModeSystemSelection") then
+			f.parent = f._parent
+			function f:ShowHighlighted() self.isSelected = false self:Show() end
+			function f:ShowSelected() self.isSelected = true self:Show() end
+		end
+		-- The rest of the game's methods do nothing here
+		setmetatable(f, { __index = function(_, k)
+			if type(k) == "string" and k:match("^%u%l+%u") and (k:match("^Set") or k:match("^Get") or k:match("^Register")
+				or k:match("^Unregister") or k:match("^Clear") or k:match("^Mark")) then return function() end end
+			if k == "Layout" or k == "SetupMenu" then return function() end end
+		end })
+	end
+	local function game()
+		_G.table.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+		_G.securecallfunction = function(fn, ...) return fn(...) end
+		_G.Mixin = function(t, ...)
+			for _, m in ipairs({ ... }) do for k, v in pairs(m) do t[k] = v end end
+			return t
+		end
+		_G.CopyTable = function(t)
+			local c = {}
+			for k, v in pairs(t) do c[k] = type(v) == "table" and _G.CopyTable(v) or v end
+			return c
+		end
+		_G.GenerateClosure = function(fn, a) return function(...) return fn(a, ...) end end
+		_G.IsAltKeyDown = function() return false end
+		_G.Enum.EditModeSettingDisplayType = { Dropdown = 0, Checkbox = 1, Slider = 2 }
+		_G.EDIT_MODE_MODERN_SYSTEM_MAP = {}
+		_G.HEADER_COLON, _G.RESET_TO_DEFAULT, _G.HUD_EDIT_MODE_RESET_POSITION = ":", "Reset To Default", "Reset Position"
+		_G.EventRegistry = { _cb = {} }
+		function _G.EventRegistry:RegisterCallback(ev, fn, owner)
+			self._cb[ev] = self._cb[ev] or {}
+			table.insert(self._cb[ev], function(...) fn(owner, ...) end)
+		end
+		_G.EventRegistry.RegisterFrameEventAndCallback = _G.EventRegistry.RegisterCallback
+		function _G.EventRegistry:TriggerEvent(ev, ...) for _, fn in ipairs(self._cb[ev] or {}) do fn(...) end end
+		_G.C_EditMode = { GetLayouts = function()
+			local l = {}
+			for i, n in ipairs(layouts.own) do l[i] = { layoutName = n } end
+			return { activeLayout = layouts.active, layouts = l }
+		end }
+		-- The dialog's widgets are the game's own templates: here they only take what they are given
+		_G.CreateUnsecuredObjectPool = function()
+			return {
+				Acquire = function()
+					local o = _G.CreateFrame("Frame")
+					function o:SetParent() end
+					function o:SetOnClickHandler(fn) self._click = fn end
+					function o:Setup(data) self._data = data end
+					return o, true
+				end,
+				ReleaseAll = function() end,
+			}
+		end
+		_G.EditModeManagerFrame = _G.CreateFrame("Frame", "EditModeManagerFrame")
+		_G.EditModeManagerFrame:Hide()
+		_G.EditModeManagerFrame.SelectSystem = function() end
+		_G.EditModeManagerFrame.ShowNewLayoutDialog = function() end
+		_G.EditModeManagerFrame.ClearSelectedSystem = function() end
+		_G.EditModeManagerFrame.IsSnapEnabled = function() return true end
+		_G.EditModeSystemSettingsDialog = _G.CreateFrame("Frame", "EditModeSystemSettingsDialog")
+	end
+	local function near(a, b, msg) ok(type(a) == "number" and math.abs(a - b) < 0.01, msg .. ": got=" .. tostring(a) .. " want=" .. tostring(b)) end
+	-- Left and top edge on the screen
+	local function corner(f)
+		local l, b, _, h = f:GetRect()
+		local k = f:GetScale()
+		return l * k, (b + h) * k
+	end
+	local function useLayout(env, i)
+		layouts.active = i
+		_G.EventRegistry:TriggerEvent("EDIT_MODE_LAYOUTS_UPDATED", _G.C_EditMode.GetLayouts())
+		env.flushTimers()
+	end
+	local function login(opts)
+		opts.level, opts.editMode, opts.editGame = 60, geometry, game
+		opts.faction = "Alliance"
+		layouts.active, layouts.own = 1, opts.layouts or {}
+		return makeEnv(opts)
+	end
+
+	for _, forever in ipairs({ true, false }) do
+		local env = login({ forever = forever, db = { lang = "en", dungeonTrackerPoint = { "TOPRIGHT", "BOTTOMLEFT", 900, 700 } }, layouts = { "Raid" } })
+		local ns, lem = env.ns, env.ns.LibEditMode
+		for _, m in ipairs(env.chatLog) do ok(not tostring(m):find("Error", 1, true), "no error at login: " .. tostring(m)) end
+		local tracker, run = _G.DungeonBookForeverTracker, _G.DungeonBookForeverRunFrame
+		ok(lem.frameSelections[tracker] and lem.frameSelections[run], "Both windows have a box in Edit Mode")
+		eq(lem.frameSelections[tracker].system:GetSystemName(), "Dungeon Book: Dungeon tracker", "The box has its name")
+		useLayout(env, 1)
+		near(tracker:GetRight(), 900, "A place saved by 0.1.0 is kept")
+		near(tracker:GetTop(), 700, "A place saved by 0.1.0 is kept, up")
+		ok(not tracker:IsShown() and not run:IsShown(), "Nothing pinned, no run: both are closed")
+
+		-- Edit Mode opens: something to see in both
+		_G.EditModeManagerFrame:Show()
+		ok(tracker:IsVisible() and run:IsVisible(), "Edit Mode shows both windows")
+		ok(tracker._title:GetText():find("(example)", 1, true), "The tracker shows an example")
+		eq(ns.RunUI.isRunHudShown(), false, "The example run window does not count as open")
+
+		-- A drag by the box: 5 px beside the middle of the screen lands on it
+		local box = lem.frameSelections[tracker]
+		box:GetScript("OnMouseDown")(box)
+		box:GetScript("OnDragStart")(box)
+		ok(tracker._onMouse, "The box drags the window")
+		tracker:ClearAllPoints()
+		tracker:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", 960 - tracker._w / 2 + 5, 300)
+		box:GetScript("OnDragStop")(box)
+		local l, t = corner(tracker)
+		near(l + tracker._w / 2, 960, "Dropped near the middle: in the middle")
+		eq(ns.db.editPlaces.Modern.dungeonTrackerPoint[1], "TOP", "Hung by its top")
+		eq(ns.db.dungeonTrackerPoint[1], "TOPRIGHT", "The old place stays for the other layouts")
+		tracker:SetHeight(tracker._h + 80)
+		near(select(2, corner(tracker)), t, "A longer list grows downwards")
+
+		-- Size: the top and the side it hangs by stay
+		local settings = lem.frameSettings[tracker]
+		settings[2].set(nil, 150)
+		near(tracker:GetScale(), 1.5, "Size 150%")
+		near(select(2, corner(tracker)), t, "Its top stays where it is")
+		near(corner(tracker) + tracker._w * 1.5 / 2, 960, "Its middle too")
+		env.flushTimers()
+
+		-- Another layout: the plain place; a new one: a copy
+		useLayout(env, 2)
+		near(corner(tracker) + tracker._w * 1.5, 900 * 1, "A layout without a place of its own: the plain one")
+		useLayout(env, 1)
+		near(corner(tracker) + tracker._w * 1.5 / 2, 960, "Back in the first layout")
+		layouts.own = { "Raid", "Fresh" }
+		_G.EventRegistry:TriggerEvent("EditMode.SavedLayouts")
+		eq(ns.db.editPlaces.Fresh.dungeonTrackerPoint[1], "TOP", "A new layout gets a copy")
+		layouts.own = { "Raid", "Newer" }
+		_G.EventRegistry:TriggerEvent("EditMode.SavedLayouts")
+		ok(ns.db.editPlaces.Newer and not ns.db.editPlaces.Fresh, "Renamed")
+		layouts.own = { "Raid" }
+		_G.EventRegistry:TriggerEvent("EditMode.SavedLayouts")
+		ok(not ns.db.editPlaces.Newer, "Deleted")
+
+		-- Reset Position, and the size back
+		box:GetScript("OnMouseDown")(box)
+		lem.internal.dialog:ResetPosition()
+		l, t = corner(tracker)
+		near(l, 190, "Reset Position at 150%: the first place")
+		near(t, 880, "Reset Position at 150%: the first place, up")
+		lem.internal.dialog:ResetSettings()
+		near(tracker:GetScale(), 1, "Reset To Default: 100%")
+		near(corner(tracker), 190, "Reset To Default leaves the place")
+
+		-- A dungeon entered and left while Edit Mode is open
+		ns.RunUI.onEnterDungeon()
+		eq(ns.RunUI.isRunHudShown(), true, "A real run in Edit Mode")
+		ns.RunUI.onLeaveDungeon()
+		ok(run:IsShown() and not ns.RunUI.isRunHudShown(), "Left: the example is back")
+		_G.EditModeManagerFrame:Hide()
+		ok(not tracker:IsShown() and not run:IsShown(), "Edit Mode closed: both examples are gone")
+
+		-- When to show
+		ns.UI.trackDungeon("Blackrock Depths")
+		ns.UI.trackDungeon(ns.Core.getDungeonList()[1].key)
+		ok(tracker:IsVisible() and not tracker._title:GetText():find("example", 1, true), "A pinned dungeon shows")
+		settings[1].set(nil, "peace")
+		env.fire("PLAYER_REGEN_DISABLED")
+		ok(tracker:IsShown() and not tracker:IsVisible(), "Out of a fight: hidden in one, but still open")
+		env.fire("PLAYER_REGEN_ENABLED")
+		ok(tracker:IsVisible(), "Back after the fight")
+		settings[1].set(nil, "inside")
+		ok(not tracker:IsVisible(), "In dungeons: hidden outside")
+		env.state.inInstance, env.state.instType = true, "party"
+		env.fire("ZONE_CHANGED_NEW_AREA")
+		ok(tracker:IsVisible(), "In dungeons: there inside")
+		settings[1].set(nil, "outside")
+		ok(not tracker:IsVisible(), "Outside dungeons: hidden inside")
+		_G.EditModeManagerFrame:Show()
+		ok(tracker:IsVisible(), "Edit Mode always shows it")
+		_G.EditModeManagerFrame:Hide()
+		settings[1].set(nil, "always")
+
+		-- The title bar still drags outside Edit Mode without showing Edit Mode snap alignment lines; hidden in the middle: off the mouse
+		local snapStarts = 0
+		local origSnapStart = ns.Snap.start
+		ns.Snap.start = function(...) snapStarts = snapStarts + 1; return origSnapStart(...) end
+		tracker:GetScript("OnDragStart")(tracker)
+		tracker:ClearAllPoints()
+		tracker:SetPoint("TOPLEFT", _G.UIParent, "TOPLEFT", 300, -300)
+		tracker:GetScript("OnDragStop")(tracker)
+		ns.Snap.start = origSnapStart
+		eq(snapStarts, 0, "Dragging a window outside Edit Mode does not show alignment snap lines")
+		eq(ns.db.editPlaces.Modern.dungeonTrackerPoint[3], 300, "A drag by the title is saved for the layout")
+		tracker:GetScript("OnDragStart")(tracker)
+		ns.UI.trackDungeon(nil)
+		ok(not tracker._onMouse, "Closed in the middle of a drag: off the mouse")
+
+		-- Language and /dbf reset
+		ns.Core.setLanguage("tr", true)
+		ok(lem.frameSelections[run].system:GetSystemName():find("Tur penceresi", 1, true), "The box has its Turkish name")
+		SlashCmdList["DUNGEONBOOKFOREVER"]("reset")
+		near(corner(tracker), 190, "/dbf reset: the first place")
+		eq(next(ns.db.editPlaces), nil, "/dbf reset: in every layout")
+		for _, m in ipairs(env.chatLog) do ok(not tostring(m):find("Error", 1, true), "no error: " .. tostring(m)) end
+	end
+end
+
+-- A client without Edit Mode: the windows are dragged and kept as before
+do
+	local env = makeEnv({ forever = true, level = 60, faction = "Alliance" })
+	local tracker = _G.DungeonBookForeverTracker
+	tracker:GetScript("OnDragStart")(tracker)
+	tracker:GetScript("OnDragStop")(tracker)
+	eq(env.ns.db.dungeonTrackerPoint and env.ns.db.dungeonTrackerPoint[1], "TOPLEFT", "Without Edit Mode the place is saved")
+	eq(next(env.ns.db.editPlaces), nil, "and no layout has one")
 end
 
 print("SIM DONE")
