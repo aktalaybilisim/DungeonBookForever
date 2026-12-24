@@ -88,10 +88,13 @@ patched("rolls", ("122426_000901",), without_names)
 
 # Scenes with nothing but the character
 CX = 560  # where it stands in the card
-for stamp, box, name in (("122026_163322", (831, 345, 1336, 715), "felwood"), ("122226_232126", (836, 345, 1341, 715), "prison")):
+for stamp, box, name in (("122026_163322", (655, 415, 1064, 715), "felwood"), ("122226_232126", (836, 345, 1341, 715), "prison")):
     to = os.path.join(SRC, name + ".jpg")
     if os.path.exists(SHOTS % stamp):
-        Image.open(SHOTS % stamp).convert("RGB").crop(box).resize((1515, 1110), Image.LANCZOS).filter(ImageFilter.UnsharpMask(2, 60, 2)).save(to, quality=92, optimize=True)
+        im = Image.open(SHOTS % stamp).convert("RGB").crop(box)
+        if name == "felwood":  # (mirrored: on the other side a bright green pool would show beside the window)
+            im = im.transpose(Image.FLIP_LEFT_RIGHT)
+        im.resize((1515, 1110), Image.LANCZOS).filter(ImageFilter.UnsharpMask(2, 60, 2)).save(to, quality=92, optimize=True)
 scene("122226_161047", (0, 30, 850, 508), "bg_hold")
 scene("122226_171604", (0, 60, 850, 538), "bg_felwood")
 
