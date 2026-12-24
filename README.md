@@ -27,7 +27,7 @@ more arguing about who rolled what.
 
 ## A card for every dungeon and raid
 
-![A card for every dungeon and raid](media/gallery/02_book.jpg)
+![Pick a dungeon: one click opens its quests, bosses and loot](media/gallery/02_book.gif)
 
 - Each card has the level range, how many of its quests you have done and how many bosses are inside.
 - Dungeons far below your level are hidden until you tick **Show low-level**.
@@ -45,7 +45,7 @@ more arguing about who rolled what.
 
 ## Your dungeon, pinned to the screen
 
-![Your dungeon, pinned to the screen](media/gallery/04_tracker.jpg)
+![Pinned to the screen](media/gallery/04_tracker.gif)
 
 Click **Track on Screen** and the list stays while you play. Start the tour and it takes you from one quest giver to the
 next until you have them all.
@@ -62,7 +62,9 @@ next until you have them all.
 
 ## Reserve an item with a right click
 
-![Reserve an item with a right click](media/gallery/06_reserve.jpg)
+![Reserve an item](media/gallery/06_reserve.gif)
+
+![Loot rules, said once](media/gallery/14_rules.jpg)
 
 - **You lead?** Tell the group which items are reserved, and your loot rules: main spec first, bind on equip items, chests.
 - **You join?** Ask the leader for your item, or ask the group for its rules.
@@ -71,11 +73,15 @@ next until you have them all.
 
 ## Your run, with every roll
 
+![Your run at a glance](media/gallery/11_run.jpg)
+
 - A small card opens as you enter a dungeon: the time, your experience, the value of your loot, and the bosses killed and
   left.
 - Click a boss to see its drops.
 - Click **Rolls** for every loot roll of the group: who rolled Need or Greed, how much, and who won.
 - Your last 30 runs are kept, for each character.
+
+![Every roll, on record](media/gallery/12_rolls.jpg)
 
 **Need rolls that look wrong** are marked: a warrior on a wand, for example. A doubtful one only gets a question mark, and
 your own rolls are never marked. You decide what to do: show the rolls to your group, or put the player on a list of your
@@ -88,14 +94,14 @@ own that warns you the next time you meet. Nothing is sent before you say yes.
 Tier 0, Tier 0.5 and Tier 1 on WoW Forever, with Tier 2 on Classic Era. For each piece: the boss or quest it comes from, and
 whether you have it.
 
-![The Tier 0.5 chain, step by step](media/gallery/08_chain.jpg)
+![Tier 0.5, step by step](media/gallery/08_chain.jpg)
 
 The Tier 0.5 chain is a page of its own: 29 quests for your class and faction, with the one you are on. On WoW Forever,
 the Tier 1 token quests are there too.
 
 ## Undermine Reals (WoW Forever)
 
-![Spend your Undermine Reals well](media/gallery/09_reals.jpg)
+![Spend your Reals well](media/gallery/09_reals.jpg)
 
 How many you have, everything Pix Xizzix in Booty Bay sells for them, and which bosses still give you one today.
 
@@ -147,6 +153,9 @@ No. It means that the item does not fit the class. Ask first: the group may have
 Close it, or type `/dbf run auto` and it no longer opens by itself.
 
 **How do I move the tracker and the run window?**
+
+![Put it where you want](media/gallery/13_edit_mode.gif)
+
 Press Esc and open **Edit Mode**. Drag them there, change their size and choose when they show. Dragging them by the title
 works at any time.
 

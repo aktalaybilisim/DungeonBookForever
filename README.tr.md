@@ -27,7 +27,7 @@ tartışması yok.
 
 ## Her zindan ve baskın için bir kart
 
-![Her zindan ve baskın için bir kart](media/gallery/02_book.jpg)
+![Bir zindan seçin: tek tıkla görevleri, bossları ve ganimeti açılır](media/gallery/02_book.gif)
 
 - Her kartta seviye aralığı, görevlerinin kaçını yaptığınız ve içeride kaç boss olduğu yazar.
 - Seviyenizin çok altındaki zindanlar, **Düşük seviyeleri göster** kutusunu işaretleyene kadar gizlidir.
@@ -45,7 +45,7 @@ tartışması yok.
 
 ## Zindanınız ekranda sabit
 
-![Zindanınız ekranda sabit](media/gallery/04_tracker.jpg)
+![Ekranda sabit](media/gallery/04_tracker.gif)
 
 Zindanı ekrana sabitleyin, liste oynarken de kalır. Turu başlatın; hepsini alana kadar sizi bir görev verenden ötekine
 götürür.
@@ -62,7 +62,9 @@ götürür.
 
 ## Sağ tıkla eşya rezerve edin
 
-![Sağ tıkla eşya rezerve edin](media/gallery/06_reserve.jpg)
+![Eşya rezerve edin](media/gallery/06_reserve.gif)
+
+![Ganimet kurallarını bir kez seçin](media/gallery/14_rules.jpg)
 
 - **Lider misiniz?** Hangi eşyaların rezerveli olduğunu ve ganimet kurallarınızı gruba duyurun.
 - **Gruba mı katılıyorsunuz?** Eşyanızı liderden isteyin ya da gruba kuralları sorun.
@@ -71,10 +73,14 @@ götürür.
 
 ## Turunuz ve bütün zarlar
 
+![Turunuz tek bakışta](media/gallery/11_run.jpg)
+
 - Zindana girince küçük bir kart açılır: süre, deneyiminiz, ganimetinizin değeri, ölen ve kalan bosslar.
 - Düşürdüklerini görmek için bir bossa tıklayın.
 - Gruptaki her ganimet zarı için **Zarlar**'a tıklayın: kim Need, kim Greed attı, kaç attı ve kim kazandı.
 - Her karakterin son 30 turu saklanır.
+
+![Her zar kayıtta](media/gallery/12_rolls.jpg)
 
 **Yanlış görünen Need zarları** işaretlenir; örneğin değneğe (wand) Need atan bir savaşçı. Şüpheli olan yalnızca soru işareti alır,
 kendi zarlarınız hiç işaretlenmez. Ne yapacağınıza siz karar verirsiniz: zarları gruba gösterin ya da oyuncuyu, bir
@@ -84,7 +90,7 @@ sonraki karşılaşmada sizi uyaran kendi listenize ekleyin. Siz onaylamadan hi�
 
 ![Dokuz sınıfın tier setleri](media/gallery/07_tiers.jpg)
 
-![Dokuz sınıfın tier setleri](media/gallery/08_chain.jpg)
+![Adım adım Tier 0.5](media/gallery/08_chain.jpg)
 
 WoW Forever'da Tier 0, Tier 0.5 ve Tier 1; Classic Era'da Tier 2 de var. Her parçanın hangi bosstan ya da görevden geldiğini
 ve sizde olup olmadığını görürsünüz. Tier 0.5 zincirinin ayrı sayfası vardır: sınıfınıza ve tarafınıza göre 29 görev ve
@@ -92,7 +98,7 @@ hangisinde olduğunuz. WoW Forever'da Tier 1 token görevleri de oradadır.
 
 ## Undermine Real (WoW Forever)
 
-![Undermine Real (WoW Forever)](media/gallery/09_reals.jpg)
+![Reallerinizi iyi harcayın](media/gallery/09_reals.jpg)
 
 Kaç tane olduğu, Booty Bay'deki Pix Xizzix'in onlarla sattığı her şey ve bugün hangi bossların hâlâ verdiği.
 
@@ -144,6 +150,9 @@ Hayır. Eşyanın o sınıfa uymadığını gösterir. Önce sorun, grup öyle a
 Kapatın ya da `/dbf run auto` yazın, bir daha kendiliğinden açılmaz.
 
 **Takipçiyi ve tur penceresini nasıl taşırım?**
+
+![İstediğiniz yere koyun](media/gallery/13_edit_mode.gif)
+
 Esc'ye basıp **Düzen Modu**'nu açın. Orada sürükleyin, boyutlarını değiştirin, ne zaman görüneceklerini seçin. Başlıktan
 sürüklemek her zaman çalışır.
 
