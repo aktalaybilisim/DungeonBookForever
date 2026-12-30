@@ -214,11 +214,27 @@ end
 
 local function copyPlaces(name, source)
 	local all = places()
-	if type(name) ~= "string" or all[name] then return end -- (the library can name an old layout here)
+	if type(name) ~= "string" or all[name] then return end -- (another character's layout can have this name)
 	local from = all[source or layoutName() or ""]
 	if not from then return end
 	all[name] = {}
 	for key, p in pairs(from) do all[name][key] = { p[1], p[2], p[3], p[4] } end
+end
+
+-- What the library says of a new layout is not enough. It names the last one of the list, but the game puts an account's
+-- layout before the characters' own; and it has English names for the game's own layouts, which the game names in the
+-- client's language. While its callbacks run it still holds the list from before (layoutCache).
+local function onNewLayout(name, _, source)
+	local was, fresh, count = {}, nil, 0
+	for _, l in ipairs(lem.layoutCache or {}) do was[l.layoutName] = true end
+	for _, l in ipairs(C_EditMode.GetLayouts().layouts) do
+		if not was[l.layoutName] then fresh, count = l.layoutName, count + 1 end
+	end
+	if source and not was[source] then -- not the player's own: one of the game's
+		source = source == LAYOUT_STYLE_MODERN and "Modern" or source == LAYOUT_STYLE_CLASSIC and "Classic"
+			or source == LAYOUT_STYLE_GAMEPAD and "Gamepad" or source
+	end
+	copyPlaces(count == 1 and fresh or name, source)
 end
 
 local function tenths(v) return math.floor((tonumber(v) or 0) * 10 + 0.5) / 10 end
@@ -231,7 +247,7 @@ local function hookEditMode()
 	lem:RegisterCallback("enter", function() setEditing(true) end)
 	lem:RegisterCallback("exit", function() setEditing(false) end)
 	lem:RegisterCallback("layout", EditMode.placeAll)
-	lem:RegisterCallback("create", function(name, _, source) copyPlaces(name, source) end)
+	lem:RegisterCallback("create", onNewLayout)
 	lem:RegisterCallback("rename", function(old, new)
 		local all = places()
 		all[new], all[old] = all[old], nil

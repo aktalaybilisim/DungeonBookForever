@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed a new Edit Mode layout that did not keep the places** of the dungeon tracker and the run window. They now start where
+  they stood in the layout it was made from, also for a player with a layout for one character only, and for a copy of the
+  game's own layout in a client that is not English.
+
+### Türkçe
+
+- **Yeni bir Düzen Modu düzeninde** zindan takipçisi ile tur penceresinin yerlerini korumaması düzeltildi. Artık düzenin
+  kopyalandığı düzendeki yerlerinde başlıyorlar; yalnızca bir karaktere özel düzeni olan oyuncularda ve oyunun dili
+  İngilizce değilken oyunun kendi düzeni kopyalandığında da.
+
 ## 0.3.0
 
 - **Best items (BiS) for your class and spec** (`/dbf bis`, or the sword button in the book). One line for every slot: the

@@ -2596,6 +2596,52 @@ do
 		_G.EventRegistry:TriggerEvent("EditMode.SavedLayouts")
 		ok(not ns.db.editPlaces.Newer, "Deleted")
 
+		-- A new layout as the game makes it: the window for the copy (no source: plain "New Layout"), the list saved with the
+		-- new one in it, the new one in use. An account's layout goes before the characters' own ("Raid" here), and the
+		-- library names the last one of the list.
+		local function create(source, active, own)
+			_G.EditModeManagerFrame:ShowNewLayoutDialog(source and { layoutName = source })
+			layouts.own = own
+			_G.EventRegistry:TriggerEvent("EditMode.SavedLayouts")
+			useLayout(env, active)
+		end
+		local all = ns.db.editPlaces
+		create("Modern", 2, { "Arena", "Raid" })
+		near(corner(tracker) + tracker._w * 1.5 / 2, 960, "A new layout in front of a character's one gets the places")
+		eq(all.Raid, nil, "The character's one, without places of its own, gets none")
+		useLayout(env, 3)
+		ns.EditMode.savePlace("dungeonTrackerPoint", { "TOPLEFT", "TOPLEFT", 50, -50 })
+		useLayout(env, 2)
+		create(nil, 3, { "Arena", "Solo", "Raid" })
+		near(corner(tracker) + tracker._w * 1.5 / 2, 960, "Plain New Layout in front of a character's one: the places of the one in use")
+		eq(all.Raid.dungeonTrackerPoint[3], 50, "The character's one keeps its own")
+
+		-- The game names its own layouts in the client's language, the library (and our places) in English
+		local own = { "Arena", "Solo", "Raid" }
+		all.Classic = { dungeonTrackerPoint = { "TOPLEFT", "TOPLEFT", 70, -70 } }
+		all.Gamepad = { dungeonTrackerPoint = { "TOPLEFT", "TOPLEFT", 80, -80 } }
+		for _, w in ipairs({ { "MODERN", "Moderno", "Modern" }, { "CLASSIC", "Clásico", "Classic" }, { "GAMEPAD", "Mando", "Gamepad" } }) do
+			_G["LAYOUT_STYLE_" .. w[1]] = w[2]
+			local copy = "My " .. w[2]
+			own[#own + 1] = copy
+			create(w[2], #own + 1, own)
+			eq(all[copy] and all[copy].dungeonTrackerPoint[3], all[w[3]].dungeonTrackerPoint[3], "A copy of the game's " .. w[3] .. " in another language")
+		end
+		-- The player's own layout with the game's name is not the game's
+		own[#own + 1] = "Moderno"
+		create("Raid", #own + 1, own)
+		own[#own + 1] = "Second"
+		create("Moderno", #own + 1, own)
+		near(corner(tracker), 50, "A copy of the player's own 'Moderno' gets the places of that one")
+		all.Moderno = nil
+		own[#own + 1] = "Third"
+		create("Moderno", #own + 1, own)
+		eq(all.Third, nil, "and none when it has none")
+		_G.LAYOUT_STYLE_MODERN, _G.LAYOUT_STYLE_CLASSIC, _G.LAYOUT_STYLE_GAMEPAD = nil, nil, nil
+		useLayout(env, 1)
+		layouts.own = { "Raid" }
+		_G.EventRegistry:TriggerEvent("EditMode.SavedLayouts")
+
 		-- Reset Position, and the size back
 		box:GetScript("OnMouseDown")(box)
 		lem.internal.dialog:ResetPosition()
