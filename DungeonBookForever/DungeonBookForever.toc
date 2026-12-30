@@ -2,7 +2,7 @@
 ## Title: Dungeon Book Forever
 ## Notes: Visual dungeon & raid book with Blizzard artwork cards, quest chains, boss loot, trash drops and on-screen dungeon tracker.
 ## Notes-trTR: Blizzard görselli zindan & baskın kitabı, görev zincirleri, boss ganimetleri, trash dropları ve ekran takipçisi.
-## Version: 0.3.0
+## Version: 0.3.1
 ## Author: aktalaybilisim
 ## SavedVariables: DungeonBookForeverDB
 ## SavedVariablesPerCharacter: DungeonBookForeverCharDB

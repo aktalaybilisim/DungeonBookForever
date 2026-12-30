@@ -4,7 +4,7 @@
 
 **English** | [Türkçe](README.tr.md)
 
-Version 0.3.0
+Version 0.3.1
 
 **Every dungeon in one book: quests, bosses, loot and the way there.** For WoW Forever (1.60.1) and WoW Classic Era (1.15.9).
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
 - **Fixed a new Edit Mode layout that did not keep the places** of the dungeon tracker and the run window. They now start where
   they stood in the layout it was made from, also for a player with a layout for one character only, and for a copy of the
