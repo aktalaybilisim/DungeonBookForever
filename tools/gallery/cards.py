@@ -33,46 +33,18 @@ def patched(name, stamps, make):
     make([Image.open(SHOTS % s).convert("RGB") for s in stamps]).save(to)
 
 
-def with_head(height):
-    """A page of Blackrock Depths under the head it has when you come from the dungeon cards"""
-    def make(ims):
-        (page, at), (head, over) = zip(ims, AT)
-        im = page.crop((*at, at[0] + WIN[0], at[1] + WIN[1]))
-        im.paste(head.crop((*over, over[0] + WIN[0], over[1] + height)), (0, 0))
-        return im
-    return make
-
-
 window("122226_153735", 656, 100, "book")
-AT = ((916, 114), (565, 213))
-patched("page_quests", ("122226_154836", "122226_195144"), with_head(88))
-AT = ((339, 261), (565, 213))
-patched("page_loot", ("122226_155025", "122226_195144"), with_head(190))
-crop("122226_154938", (339 + 8, 261 + 154, 339 + 186, 261 + 186), "close_tracker")  # the button when the tracker is open
-crop("122226_154938", (1238, 278, 1584, 738), "tracker")
-# loot.png and tiers.png: from pictures the user pasted (Blackrock Depths with the mouse over Blackveil Cape; Tier Sets with
-# the class menu open). Only src/ has them.
+# The book of 0.3.0, taken from the running game (30.12.2026). Only src/ has them:
+#   gnome_cards, gnome_quests, gnome_loot   the dungeon cards, then Gnomeregan
+#   close_tracker, tracker                  the button while the tracker is open, and the tracker
+#   depths_loot, menu, depths_hr            Blackrock Depths, the menu of Blackveil Cape, its name once it is reserved
+#   loot                                    the same page with the mouse over Blackveil Cape
+#   tiers                                   Tier Sets with the class menu open
 window("122226_153830", 656, 100, "reals")
 crop("122226_154645", (916, 264, 1772, 685), "chain")
 crop("122226_154354", (62, 124, 1208, 688), "map")
-window("122226_154058", 656, 100, "maraudon")
-crop("122226_154030", (693, 545, 990, 714), "menu")
 crop("122226_195206", (579, 361, 1397, 560), "rules")
 crop("122226_232126", (1528, 691, 1819, 837), "run")
-
-LASH = (53, 412, 300, 433)  # the line of Satyr's Lash in the window, right of its icon
-
-
-def reserved(ims):
-    """The same line once the item is reserved: [HR], as it stands before a reserved item, then the name"""
-    im = ims[0].crop((656, 100, 656 + WIN[0], 100 + WIN[1])).crop(LASH)
-    name = im.crop((0, 0, 120, im.height))
-    im.paste(name, (34, 0))
-    im.paste(ims[1].crop((618, 558, 652, 558 + im.height)), (0, 0))
-    return im
-
-
-patched("lash_hr", ("122226_154058", "122226_195144"), reserved)
 
 NAMES = [(847, 341, 919, 356), (828, 384, 900, 399), (828, 427, 888, 442), (846, 470, 918, 485), (828, 512, 888, 527), (843, 555, 950, 570), (828, 598, 888, 613)]
 
@@ -163,10 +135,10 @@ def on_book(x, y):
 
 
 def book(t):
-    """The cards, a click on Blackrock Depths, its quests, a click on the other tab, its loot"""
+    """The cards, a click on Gnomeregan, its quests, a click on the other tab, its loot"""
     quests, loot = 1.6 < t < 7.2, 4.1 < t < 7.2  # (a page changes at once)
-    a, b, home = on_book(170, 325), on_book(265, 207), (1010, 470)
-    x = view("book", inner=put("page_quests", 0, 0, quests) + put("page_loot", 0, 0, loot), **BOOK)
+    a, b, home = on_book(429, 450), on_book(265, 207), (1010, 470)
+    x = view("gnome_cards", inner=put("gnome_quests", 0, 0, quests) + put("gnome_loot", 0, 0, loot), **BOOK)
     mx, my = path(t, [(0, *home), (.5, *home), (1.4, *a), (2.9, *a), (3.8, *b), (4.7, *b), (5.7, *home), (7.5, *home)])
     return card("Pick a<br>dungeon", "One click opens its quests, bosses and loot.",
                 "Its card shows the levels, your quests and how many bosses wait.", scene="bg_felwood.jpg", art=x + mouse(mx, my, press(t, 1.55, 4.05)))
@@ -175,7 +147,7 @@ def book(t):
 C["02_book"] = Film(book, 7.6, .2, fps=10)
 
 C["03_quests"] = card("Every quest, before you go in", "Who gives it, where they stand and what you get.", kind="top", scene="bg_hold.jpg",
-    art=view("page_quests", 62, 204, 996, 292, (0, 257), 1.105))
+    art=view("gnome_quests", 62, 208, 996, 283, (0, 257), 1.105))
 
 
 def tracker(t):
@@ -183,9 +155,9 @@ def tracker(t):
     on, shut = 1.6 < t < 7.8, 3.6 < t < 7.8  # (windows come and go at once, as in the game)
     x = ""
     if not shut:
-        x += view("page_quests", 440, 96, 540, 372, (0, 90), .85, inner=put("close_tracker", 8, 154, on))
+        x += view("gnome_quests", 440, 96, 540, 372, (0, 90), .85, inner=put("close_tracker", 12, 156, on))
     if on:
-        x += view("tracker", 714, 62, 344, 440, (0, 0), .902)
+        x += view("tracker", 724, 62, 334, 440, (0, 0), .857)
     button = (440 + 16 + 95 * .85, 96 + 16 + (170 - 90) * .85)
     home = (620, 505)
     mx, my = path(t, [(0, *home), (.4, *home), (1.4, *button), (2.2, *button), (3.2, *home), (8, *home)])
@@ -196,30 +168,30 @@ def tracker(t):
 
 C["04_tracker"] = Film(tracker, 8.2, 5.5, fps=10)
 
-C["05_loot"] = card("What every boss drops", "Point at an item: who drops it, and how often players saw it.", "Tick <b>Only for me</b> to hide what your class cannot use. The counts are for WoW Forever.",
-    scene="bg_hold.jpg", art=view("loot", 446, 52, 612, 456, (0, 98), .9))
+C["05_loot"] = card("What every boss drops", "Point at an item: who drops it, and how often players saw it.", kind="top", scene="bg_hold.jpg",
+    art=view("loot", 114, 196, 892, 326, (0, 254), .986))
 
-SHOP = dict(x=446, y=84, w=612, h=330, at=(0, 268), zoom=1.1)
+SHOP = dict(x=446, y=122, w=612, h=232, at=(427, 288), zoom=1.302)
 
 
 def reserve(t):
     """A right click on the item, Reserve Item, and [HR] stands before its name"""
-    z, ox, oy = SHOP["zoom"], SHOP["x"] + 16, SHOP["y"] + 16 - 268 * SHOP["zoom"]
+    z, ox, oy = SHOP["zoom"], SHOP["x"] + 16 - SHOP["at"][0] * SHOP["zoom"], SHOP["y"] + 16 - SHOP["at"][1] * SHOP["zoom"]
     menu, done = 1.55 < t < 3.65, 3.65 < t < 7.1
-    x = view("maraudon", inner=put("lash_hr", LASH[0], LASH[1], done), **SHOP)
-    item, pick, home = (ox + 120 * z, oy + 425 * z), (ox + 175 * z, oy + 484 * z), (1010, 505)
+    x = view("depths_loot", inner=put("depths_hr", 474, 297, done), **SHOP)
+    item, pick, home = (ox + 533 * z, oy + 313 * z), (ox + 574 * z, oy + 386 * z), (1020, 515)
     if menu:
-        x += view("menu", ox + 28 * z, oy + 436 * z, 297 * z + 20, 169 * z + 20, (0, 0), z, border=10)
+        x += view("menu", ox + 446 * z - 10, oy + 344 * z - 10, 305 * z + 20, 179 * z + 20, (0, 0), z, border=10)
     mx, my = path(t, [(0, *home), (.4, *home), (1.35, *item), (2.0, *item), (2.9, *pick), (3.8, *pick), (4.8, *home), (7.2, *home)])
     word = "1. Right-click the item" if t < 1.6 else "2. Reserve Item" if t < 3.7 else "[HR]: it is reserved" if t < 7 else ""
     return card("Reserve<br>an item", "Two clicks, and your group can know what you came for.", "Announce it with its link and boss, or ask the leader for it.",
-                scene="bg_felwood.jpg", art=x + say(word, 522, 42) + mouse(mx, my, press(t, 1.5, 3.55)))
+                scene="bg_felwood.jpg", art=x + say(word, 522, 78) + mouse(mx, my, press(t, 1.5, 3.55)))
 
 
-C["06_reserve"] = Film(reserve, 7.3, 2.6, fps=10)
+C["06_reserve"] = Film(reserve, 7.3, 3.1, fps=10)
 
 C["07_tiers"] = card("Tier sets for all nine classes", "Each piece with the boss or quest it comes from.", kind="top", scene="bg_hold.jpg",
-    art=view("tiers", 62, 200, 996, 306, (0, 133), 1.105))
+    art=view("tiers", 88, 200, 944, 322, (0, 132), 1.045))
 
 C["08_chain"] = card("Tier 0.5, step by step", "All 29 quests in order, and the one you are on.", "Click a step for the way to its NPC.", scene="bg_felwood.jpg",
     art=view("chain", 446, 52, 612, 456, (0, 0), 1.01))
