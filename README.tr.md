@@ -4,7 +4,7 @@
 
 [English](README.md) | **Türkçe**
 
-Sürüm 0.2.0
+Sürüm 0.3.0
 
 **Bütün zindanlar tek kitapta: görevler, bosslar, ganimet ve oraya giden yol.** WoW Forever (1.60.1) ve WoW Classic Era (1.15.9) için.
 

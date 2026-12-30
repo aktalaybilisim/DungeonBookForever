@@ -1,6 +1,6 @@
 local ADDON, ns = ...
 
-ns.VERSION = "0.2.0"
+ns.VERSION = "0.3.0"
 ns.LOGO = "Interface\\AddOns\\DungeonBookForever\\Media\\Logo"
 
 -- Client detection: WoW Forever (Camelot, interface 16000..20499) vs Classic Era (115xx)

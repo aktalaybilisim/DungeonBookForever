@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - **Best items (BiS) for your class and spec** (`/dbf bis`, or the sword button in the book). One line for every slot: the
   best item, the boss, quest or vendor it comes from, and the next best ones beside it. Three lists: for your level, before
