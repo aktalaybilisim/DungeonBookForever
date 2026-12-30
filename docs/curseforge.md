@@ -16,7 +16,7 @@ more arguing about who rolled what.
 
 - **All the dungeons and raids of your game.** WoW Forever's new ones are in it too.
 - **Quests with their givers.** Also the ones you must do first, so you can collect them all before you go.
-- **Loot by boss.** For your class only, if you like.
+- **Loot by boss, and the best items for your level.** For your class and spec, slot by slot.
 - **Reserves and loot rules.** Say what you came for before the first pull.
 - **Works alone.** No other addon is needed. With Questie, TomTom or Navigator Forever it does more.
 - **Free, no ads.** In English and Turkish.
@@ -38,6 +38,7 @@ more arguing about who rolled what.
 - Sorted by what to do next: ready to turn in, to pick up outside, to pick up inside, and quests that lead to others.
 - Click a quest for the way to it. Right-click it to share it, drop it or see it on the map.
 - With Questie installed, you see more rewards and longer quest chains.
+- With Questie, each quest chain also shows where to start: the first quest, who gives it and how far it is.
 
 ## Your dungeon, pinned to the screen
 
@@ -55,6 +56,35 @@ next until you have them all.
 - Add items to your favourites and find them all on one page.
 - On WoW Forever, an item's tooltip can also say how often players saw it: "Dropped in 3 of 6 recorded lootings". These
   are small numbers from real players, not official drop rates.
+
+## The best items for your level
+
+![The best items for your level](https://raw.githubusercontent.com/aktalaybilisim/DungeonBookForever/main/media/gallery/15_bis.jpg)
+
+The book looks at your class, your talents and your level, and shows the best item for every slot, with the next best ones
+beside it. Gain a level, and the list goes up with you.
+
+- Three lists: **For your level**, **Before raids** and **With raids**.
+- Each item says where it comes from, as far as that is known. Click a boss's drop, and the book opens at that boss.
+- Tick **Dungeon and raid drops only** to see what a run can give you.
+- In the bosses' loot, `[BiS]`, `[BiS 2]` and `[BiS 3]` mark the best items for your spec.
+
+The weapons in the picture, class by class, on WoW Forever:
+
+| Class | Level 20 | Level 40 | Level 60, before raids |
+| --- | --- | --- | --- |
+| **Warrior**, Fury | Butcher's Cleaver (Razorclaw, Shadowfang Keep) | Hammer of Expertise (quest) | Persuader (crafted) |
+| **Paladin**, Retribution | Smite's Mighty Hammer (Mr. Smite, Deadmines) | Nightblade (world drop) | Destiny (world drop) |
+| **Hunter**, Ranged | Barbaric Crossbow (Oggleflint, Ragefire Chasm) | Swiftwind (world drop) | Bloodseeker (quest, Alterac Valley) |
+| **Rogue**, Assassination | Assassin's Blade (Shadowfang Keep) | Gut Ripper (world drop) | Felstriker (Rend Blackhand, Blackrock Spire) |
+| **Priest**, Holy | Trogg Scepter (Oggleflint, Ragefire Chasm) | Hand of Righteousness (Whitemane, Scarlet Monastery) | Gift of the Elven Magi (Balnazzar, Stratholme) |
+| **Shaman**, Elemental | Staff of the Blessed Seer (Blackfathom Deeps) | Staff of Jordan (world drop) | Headmaster's Charge (Gandling, Scholomance) |
+| **Mage**, Frost | Evocator's Blade (Blackfathom Deeps) | Tidebound Dagger (Gill, The Drowned City) | Sageblade (crafted) |
+| **Warlock**, Demonology | Staff of Soran'ruk (quest, Shadowfang Keep) | Staff of Jordan (world drop) | Ironbark Staff (vendor, Arathi Basin) |
+| **Druid**, Feral (Bear) | Diamond Hammer (world drop) | Ardent Custodian (world drop) | Greenhammer (crafted) |
+
+The order comes from the stat values and gear sets of [WoWSims](https://github.com/wowsims). Lists for low levels, and for a
+few specs WoWSims has no values for, are estimates, and the page says so.
 
 ## Reserve an item with a right click
 
@@ -82,6 +112,8 @@ next until you have them all.
 **Need rolls that look wrong** are marked: a warrior on a wand, for example. A doubtful one only gets a question mark, and
 your own rolls are never marked. You decide what to do: show the rolls to your group, or put the player on a list of your
 own that warns you the next time you meet. Nothing is sent before you say yes.
+
+A sure one also brings up a warning on your screen, with a sound. Only you see it, and you can switch it off.
 
 ## Tier sets for all nine classes
 
@@ -122,6 +154,7 @@ shows our other addon, Navigator Forever: with it you also get the road and an a
 | `/dbf run` | shows or hides the run window |
 | `/dbf run auto` | stops or lets it open by itself |
 | `/dbf history` | shows your past runs |
+| `/dbf bis` | shows the best items for your class, spec and level |
 | `/dbf tiers` | shows the tier sets |
 | `/dbf reals` | shows the Undermine Reals (WoW Forever) |
 | `/dbf hr` | shows your reserved items and loot rules |
@@ -166,8 +199,9 @@ game blocked something, add what `/dbf log` prints.
 Some of the pictures are drawn to show how a feature works; those say so in their corner.
 
 Loot and quest lists are made from [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings) (MIT) and
-[Efficient Games EG Link](https://github.com/JIVESCORP/eg-link-output-wowf) (CC BY 4.0). Edit Mode support uses
-[LibEditMode](https://github.com/p3lim-wow/LibEditMode), under its own license.
+[Efficient Games EG Link](https://github.com/JIVESCORP/eg-link-output-wowf) (CC BY 4.0), the best items from
+[WoWSims](https://github.com/wowsims) (MIT). Edit Mode support uses [LibEditMode](https://github.com/p3lim-wow/LibEditMode),
+under its own license.
 
 ---
 
@@ -185,7 +219,7 @@ tartışması yok.
 
 - **Oyununuzdaki bütün zindanlar ve baskınlar.** WoW Forever'ın yenileri de içinde.
 - **Görevler ve verenleri.** Önce yapmanız gerekenler de listede, hepsini gitmeden toplarsınız.
-- **Bosslara göre ganimet.** İsterseniz yalnızca sınıfınıza uygun olanlar.
+- **Bosslara göre ganimet ve seviyenize göre en iyi eşyalar.** Sınıfınız ve uzmanlığınız için, yuva yuva.
 - **Rezerve ve ganimet kuralları.** Ne için geldiğinizi ilk savaştan önce söyleyin.
 - **Tek başına çalışır.** Başka eklenti gerekmez. Questie, TomTom ya da Navigator Forever varsa daha fazlasını yapar.
 - **Ücretsiz, reklamsız.** İngilizce ve Türkçe.
@@ -203,6 +237,7 @@ tartışması yok.
 - Sırada ne varsa ona göre dizilir: teslim edilecekler, dışarıda alınacaklar, içeride alınacaklar ve başka görevlere götürenler.
 - Yolunu görmek için göreve tıklayın. Paylaşmak, bırakmak ya da haritada görmek için sağ tıklayın.
 - Questie kuruluysa daha çok ödül ve daha uzun görev zincirleri görürsünüz.
+- Questie kuruluysa her görev zincirinin nereden başladığını da görürsünüz: ilk görev, kimin verdiği ve uzaklığı.
 
 ### Zindanınız ekranda sabit
 
@@ -216,6 +251,33 @@ götürür.
 - Eşyaları favorilerinize ekleyin, hepsini tek sayfada bulun.
 - WoW Forever'da eşya ipucu, oyuncuların onu kaç kez gördüğünü de yazabilir: "Kaydedilen 6 ganimette 3 kez düştü". Bunlar
   gerçek oyunculardan gelen küçük sayılardır, resmi düşme oranı değildir.
+
+### Seviyeniz için en iyi eşyalar
+
+Kitap sınıfınıza, yeteneklerinize ve seviyenize bakar; her yuva için en iyi eşyayı, yanında sıradaki en iyileri gösterir.
+Seviye atladıkça liste de sizinle yükselir.
+
+- Üç liste: **Seviyen için**, **Baskın öncesi** ve **Baskınlarla**.
+- Her eşyanın, bilindiği kadarıyla, nereden geldiği yazar. Boss'tan düşen bir eşyaya tıklayın, kitap o boss'ta açılsın.
+- Bir turun size ne verebileceğini görmek için **Yalnız zindan ve baskından düşenler** kutusunu işaretleyin.
+- Boss ganimetinde `[BiS]`, `[BiS 2]` ve `[BiS 3]`, uzmanlığınızın en iyi eşyalarını işaretler.
+
+WoW Forever'da sınıf sınıf en iyi silahlardan örnekler:
+
+| Sınıf | Seviye 20 | Seviye 40 | Seviye 60, baskın öncesi |
+| --- | --- | --- | --- |
+| **Warrior**, Fury | Butcher's Cleaver (Razorclaw, Shadowfang Keep) | Hammer of Expertise (görev) | Persuader (meslek) |
+| **Paladin**, Retribution | Smite's Mighty Hammer (Mr. Smite, Deadmines) | Nightblade (her yerden düşer) | Destiny (her yerden düşer) |
+| **Hunter**, Menzilli | Barbaric Crossbow (Oggleflint, Ragefire Chasm) | Swiftwind (her yerden düşer) | Bloodseeker (görev, Alterac Valley) |
+| **Rogue**, Assassination | Assassin's Blade (Shadowfang Keep) | Gut Ripper (her yerden düşer) | Felstriker (Rend Blackhand, Blackrock Spire) |
+| **Priest**, Holy | Trogg Scepter (Oggleflint, Ragefire Chasm) | Hand of Righteousness (Whitemane, Scarlet Monastery) | Gift of the Elven Magi (Balnazzar, Stratholme) |
+| **Shaman**, Elemental | Staff of the Blessed Seer (Blackfathom Deeps) | Staff of Jordan (her yerden düşer) | Headmaster's Charge (Gandling, Scholomance) |
+| **Mage**, Frost | Evocator's Blade (Blackfathom Deeps) | Tidebound Dagger (Gill, The Drowned City) | Sageblade (meslek) |
+| **Warlock**, Demonology | Staff of Soran'ruk (görev, Shadowfang Keep) | Staff of Jordan (her yerden düşer) | Ironbark Staff (satıcı, Arathi Basin) |
+| **Druid**, Feral (Ayı) | Diamond Hammer (her yerden düşer) | Ardent Custodian (her yerden düşer) | Greenhammer (meslek) |
+
+Sıralama [WoWSims](https://github.com/wowsims)'in stat değerlerine ve setlerine göredir. Düşük seviye listeleri ve WoWSims'te
+değeri olmayan birkaç uzmanlık tahminidir; sayfa bunu yazar.
 
 ### Sağ tıkla eşya rezerve edin
 
@@ -234,6 +296,8 @@ götürür.
 **Yanlış görünen Need zarları** işaretlenir; örneğin değneğe (wand) Need atan bir savaşçı. Şüpheli olan yalnızca soru işareti alır,
 kendi zarlarınız hiç işaretlenmez. Ne yapacağınıza siz karar verirsiniz: zarları gruba gösterin ya da oyuncuyu, bir
 sonraki karşılaşmada sizi uyaran kendi listenize ekleyin. Siz onaylamadan hiçbir şey gönderilmez.
+
+Kesin olanda ekranınızda sesli bir uyarı da çıkar. Yalnızca siz görürsünüz, isterseniz kapatırsınız.
 
 ### Dokuz sınıfın tier setleri
 
@@ -264,6 +328,7 @@ Navigator Forever kuruluysa gidilecek yolu ve bir ok da görürsünüz.
 | `/dbf run` | tur penceresini gösterir ya da gizler |
 | `/dbf run auto` | kendiliğinden açılmasını kapatır ya da açar |
 | `/dbf history` | geçmiş turlarınızı gösterir |
+| `/dbf bis` | sınıfınız, uzmanlığınız ve seviyeniz için en iyi eşyaları gösterir |
 | `/dbf tiers` | tier setlerini gösterir |
 | `/dbf reals` | Undermine Real sayfasını gösterir (WoW Forever) |
 | `/dbf hr` | rezerveli eşyalarınızı ve ganimet kurallarını gösterir |
@@ -305,5 +370,6 @@ işlemi engellediyse `/dbf log` çıktısını da ekleyin.
 Resimlerin bir kısmı, özelliğin nasıl çalıştığını göstermek için çizildi; bunların köşesinde yazar.
 
 Ganimet ve görev listeleri [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings) (MIT) ve
-[Efficient Games EG Link](https://github.com/JIVESCORP/eg-link-output-wowf) (CC BY 4.0) verilerinden yapılmıştır.
+[Efficient Games EG Link](https://github.com/JIVESCORP/eg-link-output-wowf) (CC BY 4.0) verilerinden, en iyi eşyalar
+[WoWSims](https://github.com/wowsims) (MIT) verilerinden yapılmıştır.
 Düzen Modu desteği, kendi lisansıyla [LibEditMode](https://github.com/p3lim-wow/LibEditMode) kütüphanesini kullanır.

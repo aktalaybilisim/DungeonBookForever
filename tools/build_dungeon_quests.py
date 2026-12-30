@@ -354,7 +354,7 @@ class QuestExtractor:
             # If the quest has no outdoor coordinates (only inside-dungeon map or giver/drop inside), mark as inside
             inside = bool(saw_inside or (mid is None and (gid is not None or si is not None)))
 
-            # Collect short objective summary from direct objective(...) children
+            # Short summary: every direct objective(...) child, cut below with "..." when it gets too long
             objs = []
             g = tbl.fields.get("groups")
             if isinstance(g, bdl.Table):
@@ -363,11 +363,9 @@ class QuestExtractor:
                         ot = clean_objective(self.comments.get(child.line, ""))
                         if ot and ot not in objs:
                             objs.append(ot)
-                        if len(objs) >= 2:
-                            break
             summary = ", ".join(objs)
             if len(summary) > 92:
-                summary = summary[:89].rsplit(" ", 1)[0] + "..."
+                summary = summary[:89].rsplit(" ", 1)[0].rstrip(",") + "..."
 
             rec = {
                 "id": qid,

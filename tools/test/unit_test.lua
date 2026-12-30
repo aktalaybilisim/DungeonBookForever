@@ -67,6 +67,35 @@ for key, raw in pairs(cLoot) do
 end
 eq(cCount, 26, "Classic Era dungeon loot count")
 
+-- A file of AllTheThings the build tool cannot read must not leave a dungeon empty without a word
+local function emptyOnes(loot)
+	local out = {}
+	for key, raw in pairs(loot) do
+		local n = #(raw.bosses or {})
+		for _, w in ipairs(raw.wings or {}) do n = n + #(w.bosses or {}) end
+		if n == 0 then out[#out + 1] = key end
+	end
+	table.sort(out)
+	return table.concat(out, ", ")
+end
+eq(emptyOnes(fLoot), "", "Forever dungeons without a boss")
+eq(emptyOnes(cLoot), "", "Classic Era dungeons without a boss")
+
+-- The two raids of WoW Forever, as full as AllTheThings has them since its commit db47e08eae
+local function drops(list, itemID)
+	return (";" .. (list or "")):find(";" .. itemID .. "|", 1, true) ~= nil
+end
+local function bossDrops(key, boss, itemID)
+	for _, b in ipairs(fLoot[key].bosses) do
+		if b.n == boss then return drops(b.s, itemID) end
+	end
+	error("no boss " .. boss .. " in " .. key)
+end
+ok(bossDrops("hyjalsummit", "Nythus the Dreambound", 278441), "Dreamless Sky Epaulets drop from Nythus")
+ok(not bossDrops("hyjalsummit", "Gharalis the Abyssal", 278441), "Dreamless Sky Epaulets do not drop from Gharalis")
+ok(bossDrops("hyjalsummit", "The Wild King", 278478), "Temerabor drops from The Wild King")
+ok(drops(fLoot.barrowdeeps.t, 279310) and drops(fLoot.hyjalsummit.t, 279310), "Plans: Greenhammer drop in both raids")
+
 -- 5. Pure RunTracker utility helpers (duration, compact numbers, escapes, names, GlobalString patterns)
 eq(nsF.Util.formatDuration(0), "00:00", "formatDuration 0")
 eq(nsF.Util.formatDuration(75), "01:15", "formatDuration 75s")
@@ -164,6 +193,20 @@ local cCat = nsC.DUNGEON_QUEST_SOURCES.era()
 local cQD, cQ = verifyQuestCatalog(cCat, "Classic Era", 26, 480)
 ok(cCat.dungeons.ragefirechasm and #cCat.dungeons.ragefirechasm >= 8, "Era Ragefire Chasm has >= 8 built-in quests")
 ok(cCat.dungeons.scholomance and #cCat.dungeons.scholomance >= 20, "Era Scholomance has >= 20 built-in quests")
+for label, cat in pairs({ Forever = fCat, Era = cCat }) do
+	local summaries, maxwell = 0, nil
+	for _, list in pairs(cat.dungeons) do
+		for _, q in ipairs(list) do
+			if q.o then
+				summaries = summaries + 1
+				ok(#q.o <= 92 and not q.o:find(",...", 1, true), label .. ": a summary fits its line: " .. q.o)
+			end
+			if q.id == 5081 then maxwell = q.o end
+		end
+	end
+	ok(summaries >= 300, label .. " quests that say what to do: " .. summaries)
+	eq(maxwell, "War Master Voone slain, Highlord Omokk slain, Overlord Wyrmthalak slain", label .. ": a summary names every objective, not only two")
+end
 
 -- 8. Observed boss item drops (Efficient Games CC BY 4.0) & non-SoD DungeonEncounter IDs
 local function countDropRates(tbl)

@@ -63,6 +63,7 @@ ns.DEFAULTS = {
 	runHudExpanded = false,
 	runHudIncludeVendor = true,
 	ninjaList = {},
+	ninjaAlert = true,
 	reserveAutoLeaderWhisper = false,
 	reserveAutoDungeonLfgOnly = true,
 	reserveAutoPartyAnnounce = false,
@@ -78,6 +79,8 @@ ns.DEFAULTS = {
 	lootOnlyForMe = false,
 	realsCompact = false,
 	tiersCompact = false,
+	bisDungeonOnly = false,
+	bisMarks = true,
 }
 
 -- Per-character SavedVariables defaults (DungeonBookForeverCharDB)
@@ -87,6 +90,7 @@ ns.CHAR_DEFAULTS = {
 	runHistory = {},
 	reserves = {},
 	itemFavs = {},
+	bisSpec = {}, -- [classFile] = the spec chosen on the BiS page; none: the talents decide
 }
 
 -- Pure math, coordinate & difficulty color helpers (unit-testable outside WoW)

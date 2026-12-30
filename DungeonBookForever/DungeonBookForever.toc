@@ -6,7 +6,7 @@
 ## Author: aktalaybilisim
 ## SavedVariables: DungeonBookForeverDB
 ## SavedVariablesPerCharacter: DungeonBookForeverCharDB
-## OptionalDeps: NavigatorForever, Questie, TomTom
+## OptionalDeps: NavigatorForever, Questie, TomTom, PWuiForever
 ## IconTexture: Interface\AddOns\DungeonBookForever\Media\Logo
 ## AddonCompartmentFunc: DungeonBookForever_OnAddonCompartmentClick
 ## X-License: All Rights Reserved
@@ -19,7 +19,9 @@ Data.lua
 DungeonLoot.lua
 DungeonQuests.lua
 EndgameData.lua
+BisData.lua
 Core.lua
+Bis.lua
 RunTracker.lua
 UI.lua
 RunUI.lua

@@ -42,6 +42,7 @@ tartışması yok.
 - Sırada ne varsa ona göre dizilir: teslim edilecekler, dışarıda alınacaklar, içeride alınacaklar ve başka görevlere götürenler.
 - Yolunu görmek için göreve tıklayın. Paylaşmak, bırakmak ya da haritada görmek için sağ tıklayın.
 - Questie kuruluysa daha çok ödül ve daha uzun görev zincirleri görürsünüz.
+- Questie kuruluysa her görev zincirinin nereden başladığını da görürsünüz: ilk görev, kimin verdiği ve uzaklığı.
 
 ## Zindanınız ekranda sabit
 
@@ -59,6 +60,7 @@ götürür.
 - Eşyaları favorilerinize ekleyin, hepsini tek sayfada bulun.
 - WoW Forever'da eşya ipucu, oyuncuların onu kaç kez gördüğünü de yazabilir: "Kaydedilen 6 ganimette 3 kez düştü". Bunlar
   gerçek oyunculardan gelen küçük sayılardır, resmi düşme oranı değildir.
+- Diğer eklentimiz Navigator Forever ile zindan haritasında bir bossa tıklayabilirsiniz: düşürdükleri yanında açılır.
 
 ## Sağ tıkla eşya rezerve edin
 
@@ -86,6 +88,20 @@ götürür.
 kendi zarlarınız hiç işaretlenmez. Ne yapacağınıza siz karar verirsiniz: zarları gruba gösterin ya da oyuncuyu, bir
 sonraki karşılaşmada sizi uyaran kendi listenize ekleyin. Siz onaylamadan hiçbir şey gönderilmez.
 
+Kesin olanda ekranınızda sesli bir uyarı da çıkar. Yalnızca siz görürsünüz, isterseniz kapatırsınız.
+
+## Sınıfınız ve uzmanlığınız için en iyi eşyalar (BiS)
+
+![Seviyeniz için en iyi eşyalar](media/gallery/15_bis.jpg)
+
+- Her yuva bir satır: en iyi eşya, hangi bosstan, görevden ya da satıcıdan geldiği ve yanında sıradaki en iyiler.
+- Üç liste: seviye atlarken **Seviyen için**, ayrıca **Baskın öncesi** ve **Baskınlarla**.
+- Bir turun size ne verebileceğini görmek için **Yalnız zindan ve baskından düşenler** kutusunu işaretleyin. Eşyaya tıklayınca
+  boss'una gider.
+- Boss ganimetinde `[BiS]`, `[BiS 2]` ve `[BiS 3]`, uzmanlığınızın en iyi eşyalarını işaretler.
+- Sıralama [WoWSims](https://github.com/wowsims)'in stat değerlerine ve setlerine göredir. Düşük seviye listeleri ve WoWSims'te
+  değeri olmayan birkaç uzmanlık tahminidir; sayfa bunu yazar.
+
 ## Dokuz sınıfın tier setleri
 
 ![Dokuz sınıfın tier setleri](media/gallery/07_tiers.jpg)
@@ -95,6 +111,8 @@ sonraki karşılaşmada sizi uyaran kendi listenize ekleyin. Siz onaylamadan hi�
 WoW Forever'da Tier 0, Tier 0.5 ve Tier 1; Classic Era'da Tier 2 de var. Her parçanın hangi bosstan ya da görevden geldiğini
 ve sizde olup olmadığını görürsünüz. Tier 0.5 zincirinin ayrı sayfası vardır: sınıfınıza ve tarafınıza göre 29 görev ve
 hangisinde olduğunuz. WoW Forever'da Tier 1 token görevleri de oradadır.
+
+Bir parçaya tıklayın: kitap onun boss'unda açılır, eşya listede ışıklı durur.
 
 ## Undermine Real (WoW Forever)
 
@@ -123,6 +141,7 @@ Navigator Forever kuruluysa gidilecek yolu ve bir ok da görürsünüz.
 | `/dbf run` | tur penceresini gösterir ya da gizler |
 | `/dbf run auto` | kendiliğinden açılmasını kapatır ya da açar |
 | `/dbf history` | geçmiş turlarınızı gösterir |
+| `/dbf bis` | sınıfınızın ve uzmanlığınızın en iyi eşyalarını gösterir |
 | `/dbf tiers` | tier setlerini gösterir |
 | `/dbf reals` | Undermine Real sayfasını gösterir (WoW Forever) |
 | `/dbf hr` | rezerveli eşyalarınızı ve ganimet kurallarını gösterir |
@@ -164,6 +183,7 @@ Zindanı ve eşyayı ya da görevi yazın. WoW Forever yeni bir oyun, listeleri 
 [GitHub](https://github.com/aktalaybilisim/DungeonBookForever/issues) üzerinden yazın. Oyun bir
 işlemi engellediyse `/dbf log` çıktısını da ekleyin.
 
+En iyi eşya listeleri [WoWSims](https://github.com/wowsims) (MIT) verilerinden yapılmıştır.
 Ganimet ve görev listeleri [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings) (MIT) ve
 [Efficient Games EG Link](https://github.com/JIVESCORP/eg-link-output-wowf) (CC BY 4.0) verilerinden yapılmıştır.
 Düzen Modu desteği, kendi lisansıyla [LibEditMode](https://github.com/p3lim-wow/LibEditMode) kütüphanesini kullanır.

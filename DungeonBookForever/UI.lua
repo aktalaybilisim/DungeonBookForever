@@ -33,7 +33,7 @@ local HEAVY = {
 local W = {}
 local S = {
 	dungeonSteps = {},
-	dungeonChainCollapsed = {},
+	dungeonChainOpen = {}, -- the chains whose quests are shown
 	dungeonTour = false,
 	follow = nil,
 	guideFilter = "dungeon",
@@ -45,6 +45,7 @@ local S = {
 	guideBossCollapsed = {},
 	guideForcedKey = nil,
 	guideAutoTab = true,
+	lootFocus = nil,           -- { key, itemID, boss, from, jump }: the drop a click on another page asked for
 	guideBatchGen = 0,
 	trackerQueued = false,
 	trackerTries = 0,
@@ -123,15 +124,6 @@ local function setHorizontalGradient(tex, leftR, leftG, leftB, leftA, rightR, ri
 	tex:SetVertexColor((leftR + rightR) * 0.5, (leftG + rightG) * 0.5, (leftB + rightB) * 0.5, math.max(leftA, rightA) * 0.65)
 	return false
 end
-
-local SECTION_ICONS = {
-	ready       = { tex = "Interface\\GossipFrame\\ActiveQuestIcon",     tint = false },
-	active      = { tex = "Interface\\GossipFrame\\IncompleteQuestIcon", tint = true  },
-	avail       = { tex = "Interface\\GossipFrame\\AvailableQuestIcon",  tint = false },
-	insideAvail = { tex = "Interface\\Minimap\\Dungeon_Icon",            tint = false },
-	locked      = { tex = "Interface\\GossipFrame\\BinderGossipIcon",    tint = false },
-	done        = { tex = "Interface\\RaidFrame\\ReadyCheck-Ready",      tint = false },
-}
 
 local function attachSectionChrome(r)
 	local bg = r:CreateTexture(nil, "BACKGROUND", nil, -2)
@@ -321,13 +313,82 @@ function H.textWidth(fs)
 	return (type(w) == "number" and not ns.isSecret(w)) and w or 0
 end
 
+-- PWui Forever's theme (optional: without PWui nothing changes).
+--   H.themeArt(tex, owner)                    art we never colour: PWui keeps it in the theme from now on
+--   H.themed(obj, owner, r, g, b, a, art)     a colour of ours that follows the theme: a backdrop's border (obj is a
+--                                             frame), a line, or (art) a picture with colours of its own (a texture)
+--   H.meant(obj, r, g, b, a)                  a colour with a meaning (quality, owned, rare, selected, hover): the
+--                                             theme leaves it
+-- owner: the frame it is worn on. What is pinned to the screen has owner._themeArea = "bars", the rest is "windows".
+do
+	local worn = setmetatable({}, { __mode = "k" }) -- frame or texture -> { area, r, g, b, a, art }
+	local listening = false
+
+	local function call(name, ...)
+		local P = _G.PWui
+		if type(P) ~= "table" or type(P[name]) ~= "function" then return false end
+		return pcall(P[name], ...)
+	end
+
+	local function areaOf(frame)
+		while frame do
+			if frame._themeArea then return frame._themeArea end
+			frame = frame.GetParent and frame:GetParent()
+		end
+		return "windows"
+	end
+
+	local function put(obj, r, g, b, a)
+		if obj.SetBackdropBorderColor then obj:SetBackdropBorderColor(r, g, b, a) else obj:SetVertexColor(r, g, b, a) end
+	end
+
+	local function paint(obj, c)
+		local area, r, g, b, a = c[1], c[2], c[3], c[4], c[5]
+		if c[6] then
+			-- Grey it first, as PWui does with the game's art
+			local ok, on, grey, tr, tg, tb = call("Tint", area)
+			if ok then
+				if obj.SetDesaturated then obj:SetDesaturated(on and grey or false) end
+				if on then r, g, b = tr, tg, tb end
+			end
+		else
+			local ok, tr, tg, tb = call("Color", area, r, g, b)
+			if ok and tr then r, g, b = tr, tg, tb end
+		end
+		put(obj, r, g, b, a)
+	end
+
+	local function repaint()
+		for obj, c in pairs(worn) do paint(obj, c) end
+	end
+
+	function H.themeArt(tex, owner)
+		call("Dark", tex, areaOf(owner))
+	end
+
+	function H.themed(obj, owner, r, g, b, a, art)
+		if not listening then listening = (call("OnChange", repaint)) end
+		local c = worn[obj] or {}
+		c[1], c[2], c[3], c[4], c[5], c[6] = areaOf(owner), r, g, b, a, art
+		worn[obj] = c
+		paint(obj, c)
+	end
+
+	function H.meant(obj, r, g, b, a)
+		local c = worn[obj]
+		worn[obj] = nil
+		if c and c[6] and obj.SetDesaturated then obj:SetDesaturated(false) end
+		put(obj, r, g, b, a)
+	end
+end
+
 -- The game's tooltip background lets what is behind it show through, so a menu needs solid rock under it
 function H.solidBack(frame)
 	local rock = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
 	rock:SetPoint("TOPLEFT", frame, "TOPLEFT", 3, -3)
 	rock:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -3, 3)
 	rock:SetTexture(ROCK_BG)
-	rock:SetVertexColor(0.30, 0.27, 0.24, 1)
+	H.themed(rock, frame, 0.30, 0.27, 0.24, 1, true)
 	frame._solidBack = rock
 end
 
@@ -342,7 +403,7 @@ local function styleCamelotWindow(frame)
 		rock:SetTexture(ROCK_BG, "REPEAT", "REPEAT")
 		if rock.SetHorizTile then rock:SetHorizTile(true) end
 		if rock.SetVertTile then rock:SetVertTile(true) end
-		rock:SetVertexColor(0.55, 0.50, 0.45, 0.96)
+		H.themed(rock, frame, 0.55, 0.50, 0.45, 0.96, true)
 
 		local wash = frame:CreateTexture(nil, "BACKGROUND", nil, -4)
 		wash:SetPoint("TOPLEFT", frame, "TOPLEFT", 3, -3)
@@ -358,6 +419,7 @@ local function styleCamelotWindow(frame)
 		border:SetPoint("TOPLEFT", frame, "TOPLEFT", -7, 10)
 		border:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 7, -10)
 		setAtlas(border, HEAVY.border, false)
+		H.themeArt(border, frame)
 
 		frame._rivets = {}
 		for _, pair in ipairs({ { HEAVY.tl, "TOPLEFT" }, { HEAVY.br, "BOTTOMRIGHT" } }) do
@@ -369,6 +431,7 @@ local function styleCamelotWindow(frame)
 					rv:SetSize(24, 24 * rh / rw)
 				end
 				rv:SetPoint(pair[2], border, pair[2], 0, 0)
+				H.themeArt(rv, frame)
 			end
 		end
 
@@ -387,7 +450,7 @@ local function styleCamelotWindow(frame)
 			insets = { left = 3, right = 3, top = 3, bottom = 3 },
 		})
 		frame:SetBackdropColor(0.08, 0.06, 0.04, 0.96)
-		frame:SetBackdropBorderColor(0.82, 0.64, 0.36, 0.95)
+		H.themed(frame, frame, 0.82, 0.64, 0.36, 0.95)
 	end
 end
 H.styleCamelotWindow = styleCamelotWindow
@@ -505,10 +568,11 @@ local function makeQuestLogDivider(parent, yOff)
 	if atlasExists("QuestLog-frame-devider") and setAtlas(line, "QuestLog-frame-devider", false) then
 		line:SetHeight(4)
 		line:SetAlpha(0.92)
+		H.themeArt(line, parent)
 	else
 		line:SetHeight(2)
 		line:SetTexture(QL_HL)
-		line:SetVertexColor(C_BRONZE2[1] * 1.4, C_BRONZE2[2] * 1.4, C_BRONZE2[3] * 1.4, 0.65)
+		H.themed(line, parent, C_BRONZE2[1] * 1.4, C_BRONZE2[2] * 1.4, C_BRONZE2[3] * 1.4, 0.65)
 	end
 	return line
 end
@@ -569,9 +633,10 @@ local function styleNativeTextTab(btn, active, rgb)
 end
 H.styleNativeTextTab = styleNativeTextTab
 
-local function attachNativeScrollBar(scroll, host)
+-- anyClient: also on Classic Era, which has the same bar without the Quest Log's art
+local function attachNativeScrollBar(scroll, host, anyClient)
 	local bar = nil
-	if hasQuestLogArt() then
+	if hasQuestLogArt() or anyClient then
 		local ok, sb = pcall(CreateFrame, "EventFrame", nil, host, "MinimalScrollBar")
 		if ok and sb and sb.RegisterCallback then
 			bar = sb
@@ -723,8 +788,11 @@ function H.makeScreenWindow(name, w, h, pointKey, minimal)
 	end)
 	local f = CreateFrame("Frame", name, holder, BD)
 	f._holder, f._pointKey = holder, pointKey
+	f._themeArea = "bars" -- pinned to the screen: PWui's "bars", for it and everything in it
 	f:SetSize(w, h)
 	f:SetFrameStrata("LOW")
+	f:SetFrameLevel(100) -- over the small bars and buttons other addons keep on this layer (before the children: they follow)
+	if f.SetToplevel then f:SetToplevel(true) end -- a click brings it in front of what still covers it
 	f:SetClampedToScreen(true)
 	f:SetMovable(true)
 	if f.SetDontSavePosition then f:SetDontSavePosition(true) end
@@ -738,7 +806,7 @@ function H.makeScreenWindow(name, w, h, pointKey, minimal)
 				insets = { left = 3, right = 3, top = 3, bottom = 3 },
 			})
 			f:SetBackdropColor(0.05, 0.05, 0.06, 0.92)
-			f:SetBackdropBorderColor(0.46, 0.40, 0.30, 0.92)
+			H.themed(f, f, 0.46, 0.40, 0.30, 0.92)
 		end
 	else
 		styleCamelotWindow(f)
@@ -782,6 +850,7 @@ function H.makeNativeProgressBar(parent, h)
 		border:SetPoint("TOPLEFT", sb, "TOPLEFT", -2, 2)
 		border:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", 2, -2)
 		setAtlas(border, "ui-castingbar-frame", false)
+		H.themeArt(border, sb)
 	else
 		bg:SetTexture(TIP_BG)
 		bg:SetVertexColor(0.06, 0.05, 0.04, 0.92)
@@ -790,7 +859,7 @@ function H.makeNativeProgressBar(parent, h)
 		bdr:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", 2, -2)
 		if bdr.SetBackdrop then
 			bdr:SetBackdrop({ edgeFile = TIP_BDR, edgeSize = 8 })
-			bdr:SetBackdropBorderColor(0.65, 0.50, 0.28, 0.88)
+			H.themed(bdr, sb, 0.65, 0.50, 0.28, 0.88)
 		end
 	end
 	local fill = sb:CreateTexture(nil, "ARTWORK")
@@ -863,7 +932,7 @@ function H.ensureTipPortrait()
 			insets = { left = 3, right = 3, top = 3, bottom = 3 },
 		})
 		pf:SetBackdropColor(0.06, 0.05, 0.04, 0.96)
-		pf:SetBackdropBorderColor(C_BRONZE2[1] * 1.6, C_BRONZE2[2] * 1.6, C_BRONZE2[3] * 1.6, 0.95)
+		H.themed(pf, pf, C_BRONZE2[1] * 1.6, C_BRONZE2[2] * 1.6, C_BRONZE2[3] * 1.6, 0.95)
 	end
 	local ok, mdl = pcall(CreateFrame, "PlayerModel", nil, pf)
 	if ok and mdl then
@@ -989,41 +1058,31 @@ function H.formatRewardInline(q)
 	return table.concat(r, "  ")
 end
 
-function H.appendLocParts(parts, loc, starterItem, withCoords, wide)
-	if loc then
-		if loc.starterItem then
-			parts[#parts + 1] = "|cffffd866" .. T(L("Eşya: ", "Item: ") .. loc.starterItem) .. "|r"
-		end
-		if loc.inside then
-			if wide then
-				parts[#parts + 1] = "|cffffb347" .. T(L("[Zindan İçinden Başlar]", "[Starts Inside Dungeon]")) .. "|r"
-			else
-				parts[#parts + 1] = "|cff66c8ff" .. T(Core.getMapName(loc.mapID)) .. "|r"
-				parts[#parts + 1] = "|cffffb347" .. T(L("[Zindan İçi]", "[Inside]")) .. "|r"
-			end
-		else
-			local zName = Core.getMapName(loc.mapID)
-			if (withCoords or wide) and loc.nx and loc.ny then
-				zName = zName .. " (" .. Util.formatCoords(loc.nx, loc.ny) .. ")"
-			end
-			parts[#parts + 1] = "|cff66c8ff" .. T(zName) .. "|r"
-		end
-		if loc.giverName then
-			local who
-			if loc.starterItem then
-				who = (loc.giverKind == "ItemVendor" and L("Satıcı: ", "Vendor: ")
-					or loc.giverKind == "ItemObject" and L("Nesne: ", "Object: ")
-					or L("Düşüren: ", "Drop: ")) .. loc.giverName
-			elseif wide then
-				who = L("Görev Veren: ", "NPC: ") .. loc.giverName
-			else
-				who = loc.giverName
-			end
-			parts[#parts + 1] = "|cffc8beaa" .. T(who) .. "|r"
-		end
-	elseif starterItem then
-		parts[#parts + 1] = "|cffc8beaa" .. T(L("Eşyadan başlar: ", "From an item: ") .. starterItem) .. "|r"
+-- Where a quest is picked up, as one line: who, and where. In the book also how far.
+function H.placeText(loc, starterItem, withDistance)
+	if not loc then return starterItem and (L("Eşyadan başlar: ", "From an item: ") .. starterItem) or nil end
+	local who = loc.giverName or ""
+	if loc.starterItem then
+		local from = loc.giverKind == "ItemVendor" and L("Satıcı: ", "Vendor: ")
+			or loc.giverKind == "ItemObject" and L("Nesne: ", "Object: ") or L("Düşüren: ", "Drop: ")
+		who = loc.starterItem .. (who ~= "" and (" (" .. from .. who .. ")") or "")
 	end
+	local where
+	if loc.inside then
+		where = L("zindanın içinde", "inside the dungeon")
+	else
+		where = Core.getMapName(loc.mapID)
+		if loc.nx and loc.ny then where = where .. " (" .. Util.formatCoords(loc.nx, loc.ny) .. ")" end
+		if withDistance then
+			local tier, yd = Core.estimateLocDistance(loc)
+			if yd then
+				where = where .. ", ~" .. (Util.formatDistance(yd, ns.isTr()) or "")
+			elseif tier == 2 and Core.getContinentOf(loc.mapID) then
+				where = where .. ", " .. L("başka kıta", "other continent")
+			end
+		end
+	end
+	return who ~= "" and (who .. ", " .. where) or where
 end
 
 function H.getListedGiver(q, dungeon)
@@ -1074,265 +1133,133 @@ function H.buildBaseQuestItem(q)
 	}
 end
 
+-- One quest as the game's Quest Log shows it: its name, and under it only what to do next. The tooltip has the rest.
+-- forQuest: this is a quest that comes before it. opts: showRewards, wide (the book), ownById (the quests of the list)
 function H.buildDungeonQuestItem(q, dungeon, forQuest, stepNo, opts)
 	opts = type(opts) == "table" and opts or {}
 	local it = H.buildBaseQuestItem(q)
 	local loc, starterItem = H.getListedGiver(q, dungeon)
 	it.mapID = loc and loc.mapID or dungeon.mapID
-	local parts, extraLines = {}, {}
-	local bar = "  |cff776b5e|||r  "
-	local showRew = opts.showRewards == true
+	local lines, tags = {}, {}
+	local function add(text)
+		if text and text ~= "" then lines[#lines + 1] = "- " .. T(text) end
+	end
+	local function place(l, item) return H.placeText(l, item, opts.wide == true) end
 
-	if q.status == "done" then
-		it.right = L("Tamam", "Done")
-		local rew = showRew and H.formatRewardInline(q) or nil
-		if rew then
-			parts[#parts + 1] = rew
-		elseif q.summary then
-			parts[#parts + 1] = "|cff889988" .. T(q.summary) .. "|r"
-		end
+	if q.keyTag == "key" then tags[#tags + 1] = L("(Anahtar)", "(Key)")
+	elseif q.keyTag == "attune" then tags[#tags + 1] = L("(Giriş İzni)", "(Attunement)") end
+
+	if q.status == "active" and it.complete then
+		local to = q.finisher ~= nil and (q.finisher or nil) or Core.getQuestFinisher(q.id, dungeon.mapID)
+		add(L("Teslime hazır", "Ready for turn-in") .. (to and (": " .. place(to)) or ""))
 	elseif q.status == "active" then
-		if it.complete then
-			local to = q.finisher ~= nil and (q.finisher or nil) or Core.getQuestFinisher(q.id, dungeon.mapID)
-			if to then
-				local zTxt = Core.getMapName(to.mapID)
-				if not to.inside and to.nx and to.ny then zTxt = zTxt .. " (" .. Util.formatCoords(to.nx, to.ny) .. ")" end
-				parts[#parts + 1] = "|cff66c8ff" .. T(zTxt) .. "|r"
-				if to.inside then parts[#parts + 1] = "|cffffb347" .. T(L("[Zindan İçi]", "[Inside]")) .. "|r" end
-				if to.giverName then parts[#parts + 1] = "|cff66f266" .. T(L("Teslim: ", "Turn in: ") .. to.giverName) .. "|r" end
-			end
-		else
-			for _, o in ipairs(Core.getQuestObjectives(q.id) or {}) do
-				if not o.done then parts[#parts + 1] = "|cffc8beaa" .. T(o.text) .. "|r" end
-			end
-			if #parts == 0 and q.summary then
-				parts[#parts + 1] = "|cffb8afa0" .. T(q.summary) .. "|r"
-			end
-			if q.inDungeon == false then
-				extraLines[#extraLines + 1] = "|cffffd866" .. T(L("[Dış Hazırlık]", "[Outdoor Prep]")) .. "|r"
-			elseif opts.wide and q.inDungeon == true then
-				extraLines[#extraLines + 1] = "|cff66c8ff" .. T(L("[Zindan İçi]", "[Inside Dungeon]")) .. "|r"
-			end
+		for _, o in ipairs(Core.getQuestObjectives(q.id) or {}) do
+			if not o.done then add(o.text) end
 		end
-		if showRew and not forQuest then
-			local rew = H.formatRewardInline(q)
-			if rew then extraLines[#extraLines + 1] = rew end
-		end
+		if #lines == 0 then add(q.summary) end
 	elseif q.status == "available" then
-		if opts.isStarter then
-			it.right = L("> BAŞLA", "> START")
-		elseif q.keyTag == "key" then
-			it.right = L("Anahtar", "Key")
-		elseif q.keyTag == "attune" then
-			it.right = L("İzin", "Attune")
-		elseif not forQuest and q.chainTotal and q.chainTotal > 1 then
-			it.right = string.format(L("Adım %d/%d", "Step %d/%d"), q.chainStep or q.chainTotal, q.chainTotal)
-		end
-		H.appendLocParts(parts, loc, starterItem, true, opts.wide == true)
-		if opts.wide and not forQuest then
-			if q.inDungeon == true then
-				parts[#parts + 1] = "|cff7ac8ff" .. T(L("[Zindan İçi Görev]", "[Inside Quest]")) .. "|r"
-			elseif q.inDungeon == false then
-				parts[#parts + 1] = "|cffffd866" .. T(L("[Dış Hazırlık]", "[Outdoor Prep]")) .. "|r"
-			end
-		end
-		if (forQuest or opts.wide) and q.summary then
-			extraLines[#extraLines + 1] = "|cffb8afa0" .. T(q.summary) .. "|r"
-		end
-		if not forQuest and showRew then
-			local rew = H.formatRewardInline(q)
-			if rew then extraLines[#extraLines + 1] = rew end
-		end
-	else
-		if q.needLevel then
-			it.right = L("Sv ", "Lv ") .. q.needLevel
-		elseif q.needReputation then
-			it.right = L("İtibar", "Reputation")
-		elseif not forQuest and q.chainTotal and q.chainTotal > 1 then
-			it.right = string.format("%d/%d", q.chainDone or 0, q.chainTotal)
-		elseif forQuest then
-			it.right = ""
-		end
-
-		if not forQuest and q.steps and #q.steps > 0 then
-			local progTxt
-			if (q.chainDone or 0) > 0 and q.chainTotal and q.chainTotal > 1 then
-				progTxt = string.format(
-					L("Zincir %d/%d | %d ön görev kaldı", "Chain %d/%d | %d pre-quests left"),
-					q.chainDone, q.chainTotal, #q.steps
-				)
-			else
-				progTxt = string.format(
-					#q.steps == 1 and L("%d ön görev kaldı", "%d pre-quest left") or L("%d ön görev kaldı", "%d pre-quests left"),
-					#q.steps
-				)
-			end
-			parts[#parts + 1] = "|cffffd866" .. T(progTxt) .. "|r"
-			if opts.wide and loc then
-				if loc.inside then
-					parts[#parts + 1] = "|cffffb347" .. T(L("Bu görev: [Zindan İçi] ", "This quest: [Inside] ") .. (loc.giverName or "")) .. "|r"
-				else
-					local gz = Core.getMapName(loc.mapID)
-					if loc.nx and loc.ny then gz = gz .. " (" .. Util.formatCoords(loc.nx, loc.ny) .. ")" end
-					local gWho = loc.giverName and (" - " .. loc.giverName) or ""
-					parts[#parts + 1] = "|cff9ec5e6" .. T(L("Bu görev: ", "This quest: ") .. gz .. gWho) .. "|r"
-				end
-			end
-
-			local fs = q.firstActionStep
-			if fs then
-				local fsLoc, fsItem = H.getListedGiver(fs, dungeon)
-				local startTag = (fs.status == "active")
-					and ("|cff5cc8ff" .. T(L("> Aktif adım: ", "> Active step: ")) .. "|r")
-					or ("|cffffd140" .. T(L("> Başlangıç: ", "> Start: ")) .. "|r")
-				local fsParts = { startTag .. "|cfff2e4c8" .. T(fs.name) .. "|r" }
-				if fsLoc then
-					if fsLoc.inside then
-						fsParts[#fsParts + 1] = "|cffffb347" .. T(L("[Zindan İçinden Başlar]", "[Starts Inside Dungeon]")) .. "|r"
-					else
-						local fz = Core.getMapName(fsLoc.mapID)
-						if fsLoc.nx and fsLoc.ny then fz = fz .. " (" .. Util.formatCoords(fsLoc.nx, fsLoc.ny) .. ")" end
-						fsParts[#fsParts + 1] = "|cff66c8ff" .. T(fz) .. "|r"
-					end
-					if fsLoc.giverName then
-						local fWho = fsLoc.starterItem and (L("Düşüren: ", "Drop: ") .. fsLoc.giverName)
-							or (opts.wide and (L("Görev Veren: ", "NPC: ") .. fsLoc.giverName) or fsLoc.giverName)
-						fsParts[#fsParts + 1] = "|cffc8beaa" .. T(fWho) .. "|r"
-					end
-				elseif fsItem then
-					fsParts[#fsParts + 1] = "|cffc8beaa" .. T(fsItem) .. "|r"
-				end
-				extraLines[#extraLines + 1] = table.concat(fsParts, bar)
-			else
-				H.appendLocParts(parts, loc, starterItem, false, opts.wide == true)
-			end
-		else
-			H.appendLocParts(parts, loc, starterItem, (not forQuest) or (opts.wide == true), opts.wide == true)
-			if forQuest and q.summary and (opts.tracker or opts.wide) then
-				extraLines[#extraLines + 1] = "|cff92887b" .. T(q.summary) .. "|r"
-			end
-		end
-		if showRew and not forQuest then
-			local rew = H.formatRewardInline(q)
-			if rew then extraLines[#extraLines + 1] = rew end
+		add(place(loc, starterItem))
+	elseif q.status == "locked" then
+		if q.needLevel then tags[#tags + 1] = L("(Sv ", "(Lv ") .. q.needLevel .. ")"
+		elseif q.needReputation then tags[#tags + 1] = L("(İtibar)", "(Reputation)") end
+		local fs = not forQuest and q.steps and #q.steps > 0 and q.firstActionStep or nil
+		if fs and fs.status ~= "active" and opts.ownById and opts.ownById[fs.id] then
+			-- The chain starts with a quest of this list, which says where: here only the one right before this
+			local prev = q.steps[#q.steps]
+			local no = (prev.name == q.name and q.chainTotal)
+				and string.format(" (%d/%d)", (q.chainDone or 0) + #q.steps, q.chainTotal) or ""
+			lines[#lines + 1] = "- |cffffd100" .. T(L("Önce: ", "First: ")) .. "|r" .. T(prev.name .. no)
+		elseif fs then
+			-- Some chains have one name for every quest (Hidden Enemies): the step's number tells them apart
+			local no = (fs.name == q.name and q.firstActionNo and q.chainTotal)
+				and string.format(" (%d/%d)", q.firstActionNo, q.chainTotal) or ""
+			local label = fs.status == "active" and L("Günlüğünde: ", "In your log: ")
+				or fs.status == "available" and L("Buradan başla: ", "Start here: ") or L("Önce: ", "First: ")
+			lines[#lines + 1] = "- |cffffd100" .. T(label) .. "|r" .. T((fs.name or ("#" .. tostring(fs.id))) .. no)
+			if fs.status ~= "active" then add(place(H.getListedGiver(fs, dungeon))) end
+		elseif not forQuest then
+			add(place(loc, starterItem))
 		end
 	end
-
-	local line1 = #parts > 0 and table.concat(parts, bar) or nil
-	if q.status == "active" and not it.complete then
-		local tLines = {}
-		for _, p in ipairs(parts) do tLines[#tLines + 1] = p end
-		if #extraLines > 0 then tLines[#tLines + 1] = table.concat(extraLines, bar) end
-		it.lines = #tLines > 0 and table.concat(tLines, "\n") or nil
-	else
-		local tLines = {}
-		if line1 then tLines[#tLines + 1] = line1 end
-		for _, el in ipairs(extraLines) do tLines[#tLines + 1] = el end
-		it.lines = #tLines > 0 and table.concat(tLines, "\n") or nil
+	if opts.showRewards and not forQuest then
+		local rew = H.formatRewardInline(q)
+		if rew then lines[#lines + 1] = "- " .. rew end
 	end
+	it.lines = #lines > 0 and table.concat(lines, "\n") or nil
+	it.right = table.concat(tags, " ")
 
-	if not forQuest then
-		if q.keyTag == "key" then
-			it.display = it.display .. " |cffffd700" .. T(L("[Anahtar]", "[Key]")) .. "|r"
-		elseif q.keyTag == "attune" then
-			it.display = it.display .. " |cffffa844" .. T(L("[Giriş İzni]", "[Attune]")) .. "|r"
-		end
-	else
-		it.indent = 16
+	if forQuest then
+		it.indent = 20
 		it.stepFor = forQuest.name
 		it.stepNo = stepNo
 		it.stepCount = #forQuest.steps
 		it.stepForId = forQuest.id
 		it.chainStep = opts.chainStep or stepNo
 		it.chainTotal = opts.chainTotal or #forQuest.steps
-		it.isStarter = opts.isStarter == true
-		local numTxt = (forQuest.chainDone and forQuest.chainDone > 0 and opts.chainTotal and opts.chainTotal > 1)
-			and (tostring(it.chainStep) .. "/" .. tostring(opts.chainTotal) .. ".")
-			or (tostring(stepNo) .. ".")
-		if it.isStarter then
-			it.display = "|cffffd140> " .. numTxt .. "|r " .. it.display
-			if q.status == "active" then it.right = L("> AKTİF", "> ACTIVE") end
-		else
-			it.display = "|cff8c8276" .. numTxt .. "|r " .. it.display
-		end
+		it.display = tostring(it.chainStep) .. ". " .. it.display
 	end
 	return it
+end
+
+-- How near a chain's first step is: { tier, 100-yard bucket }. In the log first, not open yet last.
+function H.getChainStartRank(q, d)
+	local fs = q.firstActionStep
+	if fs and fs.status == "active" then return -1, 0 end
+	if not fs or fs.status ~= "available" then return 9, 0 end
+	local tier, yd = Core.estimateLocDistance(H.getListedGiver(fs, d))
+	return tier, yd and math.floor(yd / 100) or 9999
+end
+
+-- Nearest chain first; one whose pre-quest is a dungeon quest of its own stays below that quest
+function H.sortChainsByStart(list, d)
+	if #list <= 1 then return list end
+	local rank, byId = {}, {}
+	for i, q in ipairs(list) do
+		local tier, bucket = H.getChainStartRank(q, d)
+		rank[q.id] = { key = q.keyTag ~= nil, tier = tier, bucket = bucket, pos = i }
+		byId[q.id] = q
+	end
+	local sorted, out, placed = {}, {}, {}
+	for i, q in ipairs(list) do sorted[i] = q end
+	table.sort(sorted, function(a, b)
+		local ra, rb = rank[a.id], rank[b.id]
+		if ra.key ~= rb.key then return ra.key end
+		if ra.tier ~= rb.tier then return ra.tier < rb.tier end
+		if ra.bucket ~= rb.bucket then return ra.bucket < rb.bucket end
+		return ra.pos < rb.pos
+	end)
+	local function place(q)
+		if placed[q.id] then return end
+		placed[q.id] = true
+		for _, st in ipairs(q.steps or {}) do
+			if byId[st.id] then place(byId[st.id]) end
+		end
+		out[#out + 1] = q
+	end
+	for _, q in ipairs(sorted) do place(q) end
+	return out
 end
 
 function H.addDungeonQuestRows(rows, quests, d, opts)
 	opts = type(opts) == "table" and opts or {}
 	local collapsed = opts.collapsed or {}
-	local chainCollapsed = opts.chainCollapsed or {}
-	local showRew = opts.showRewards == true
 	local insideMode = opts.insideMode == true
-
 	local ownById = {}
 	for _, q in ipairs(quests) do ownById[q.id] = q end
-	local shownUnder = {}
+	local rowOpts = { showRewards = opts.showRewards == true, wide = opts.wide == true, ownById = ownById }
 
-	local function appendQuestWithSteps(q)
-		local mainItem = H.buildDungeonQuestItem(q, d, nil, nil, { showRewards = showRew, tracker = opts.tracker, wide = opts.wide })
-		local hasSteps = q.steps and #q.steps > 0
-		if hasSteps and opts.tracker then
-			mainItem.hasChainToggle = true
-			mainItem.chainClosed = chainCollapsed[q.id] == true
-		end
-		rows[#rows + 1] = mainItem
-		if not hasSteps then return end
-		if opts.tracker and chainCollapsed[q.id] == true then return end
-
-		local i, totalSteps = 1, #q.steps
-		local doneBefore = q.chainDone or 0
-		local ownInChain = {}
-		for _, st in ipairs(q.steps) do
-			if ownById[st.id] then ownInChain[ownById[st.id].name] = true end
-		end
-		while i <= totalSteps do
-			local st = q.steps[i]
-			if ownById[st.id] then
-				local lvl = (st.level and st.level > 0) and ("[" .. tostring(st.level) .. "] ") or ""
-				rows[#rows + 1] = {
-					kind = "sharedStep", indent = 16, mapID = d.mapID,
-					jumpQuestId = st.id, jumpName = st.name, stepForId = q.id, right = "",
-					display = "|cff8fb8d8->|r " .. T(L("Ön görev: ", "Pre-quest: ") .. lvl .. st.name .. L(" (yukarıda)", " (above)")),
-				}
-				i = i + 1
-			elseif shownUnder[st.id] then
-				local owner = shownUnder[st.id]
-				local firstNo, lastNo = doneBefore + i, doneBefore + i
-				local firstId, firstName = st.id, st.name
-				local j = i + 1
-				while j <= totalSteps and shownUnder[q.steps[j].id] == owner do
-					lastNo = doneBefore + j
-					j = j + 1
-				end
-				if not ownInChain[owner] then
-					local txt
-					if firstNo == lastNo then
-						txt = ns.isTr()
-							and string.format("Ortak adım %d: %s (%s altında)", firstNo, firstName, owner)
-							or string.format("Shared step %d: %s (under %s)", firstNo, firstName, owner)
-					else
-						txt = ns.isTr()
-							and string.format("Ortak zincir (%d-%d. adımlar): %s ile aynı", firstNo, lastNo, owner)
-							or string.format("Shared chain (steps %d-%d): same as %s", firstNo, lastNo, owner)
-					end
-					rows[#rows + 1] = {
-						kind = "sharedStep", indent = 16, mapID = d.mapID,
-						jumpQuestId = firstId, jumpName = firstName, stepForId = q.id, right = "",
-						display = "|cffc8aa6e->|r " .. T(txt),
-					}
-				end
-				i = j
-			else
-				shownUnder[st.id] = q.name
-				rows[#rows + 1] = H.buildDungeonQuestItem(st, d, q, i, {
-					chainStep = doneBefore + i, chainTotal = q.chainTotal,
-					isStarter = (st == q.firstActionStep), showRewards = showRew,
-					tracker = opts.tracker, wide = opts.wide,
-				})
-				i = i + 1
-			end
+	-- A chain is one row. Its quests come out under it when the player opens it with the plus sign.
+	local function appendQuest(q)
+		local it = H.buildDungeonQuestItem(q, d, nil, nil, rowOpts)
+		rows[#rows + 1] = it
+		if q.status == "done" or not q.steps or #q.steps == 0 then return end
+		it.foldCount = #q.steps
+		it.foldOpen = S.dungeonChainOpen[q.id] == true
+		if not it.foldOpen then return end
+		for i, st in ipairs(q.steps) do
+			rows[#rows + 1] = H.buildDungeonQuestItem(st, d, q, i, {
+				chainStep = (q.chainDone or 0) + i, chainTotal = q.chainTotal, wide = rowOpts.wide,
+			})
 		end
 	end
 
@@ -1376,39 +1303,29 @@ function H.addDungeonQuestRows(rows, quests, d, opts)
 	end
 	sortAvail(availOut)
 	sortAvail(availIn)
+	locked = H.sortChainsByStart(locked, d)
 
-	local hasBothAvail = #availOut > 0 and #availIn > 0
+	local function join(a, b)
+		local out = {}
+		for _, q in ipairs(a) do out[#out + 1] = q end
+		for _, q in ipairs(b) do out[#out + 1] = q end
+		return out
+	end
 	local groups = {
-		{ key = "ready",  list = ready,  color = { 0.40, 0.95, 0.46 }, title = L("Teslime Hazır", "Ready to Turn In") },
-		{ key = "active", list = active, color = { 0.48, 0.84, 1.00 }, title = insideMode and L("Zindan İçi & Aktif", "Inside & Active") or L("Aktif Görevler", "Active in Log") },
+		{ key = "active", list = join(ready, active), title = L("Günlüğündeki Görevler", "In Your Quest Log") },
+		{ key = "avail", list = insideMode and join(availIn, availOut) or join(availOut, availIn), title = L("Alınabilir Görevler", "Available Quests") },
+		{ key = "locked", list = locked, title = L("Henüz Alınamayanlar", "Not Available Yet") },
+		{ key = "done", list = opts.showDone and opts.doneQuests or {}, title = L("Tamamlananlar", "Completed") },
 	}
-	if insideMode then
-		groups[#groups + 1] = { key = "insideAvail", list = availIn,  color = { 1.00, 0.72, 0.32 }, title = L("Zindan İçinden Başlayan", "Starts Inside Dungeon") }
-		groups[#groups + 1] = { key = "avail",       list = availOut, color = { 0.62, 0.90, 0.56 }, title = hasBothAvail and L("Dışarıdan Alınabilir (NPC)", "Available Outside (NPC)") or L("Hemen Alınabilir", "Available Now") }
-	else
-		groups[#groups + 1] = { key = "avail",       list = availOut, color = { 0.62, 0.90, 0.56 }, title = hasBothAvail and L("Dışarıdan Alınabilir (NPC)", "Available Outside (NPC)") or L("Hemen Alınabilir", "Available Now") }
-		groups[#groups + 1] = { key = "insideAvail", list = availIn,  color = { 1.00, 0.72, 0.32 }, title = L("Zindan İçinden Başlayan", "Starts Inside Dungeon") }
-	end
-	groups[#groups + 1] = { key = "locked", list = locked, color = { 1.00, 0.80, 0.36 }, title = L("Zincir & Ön Görevler", "Quest Chains & Pre-Quests") }
-	if opts.showDone and opts.doneQuests and #opts.doneQuests > 0 then
-		groups[#groups + 1] = { key = "done", list = opts.doneQuests, color = { 0.52, 0.78, 0.54 }, title = L("Tamamlananlar", "Completed") }
-	end
-
 	for _, g in ipairs(groups) do
 		if #g.list > 0 then
 			local isCol = collapsed[g.key] == true
 			rows[#rows + 1] = {
-				kind = "dungeonSection", sectionKey = g.key, collapsed = isCol, count = #g.list,
-				color = g.color, display = T(g.title) .. " (" .. tostring(#g.list) .. ")", right = isCol and "+" or "-",
+				kind = "dungeonSection", sectionKey = g.key, collapsed = isCol, count = #g.list, right = "",
+				display = T(g.title) .. (isCol and (" (" .. #g.list .. ")") or ""),
 			}
 			if not isCol then
-				if g.key == "done" then
-					for _, dq in ipairs(g.list) do
-						rows[#rows + 1] = H.buildDungeonQuestItem(dq, d, nil, nil, { showRewards = showRew, tracker = opts.tracker, wide = opts.wide })
-					end
-				else
-					for _, q in ipairs(g.list) do appendQuestWithSteps(q) end
-				end
+				for _, q in ipairs(g.list) do appendQuest(q) end
 			end
 		end
 	end
@@ -1611,7 +1528,7 @@ function H.showQuestTip(self, it)
 		add(T(L("<Sağ tık: Görev menüsü>", "<Right-click: Quest menu>")), GREEN[1], GREEN[2], GREEN[3])
 	else
 		add(T(L("<Sol tık: ", "<Left-click: ") .. navWord .. L(" sıradaki yere götürsün>", " to its next place>")), GREEN[1], GREEN[2], GREEN[3])
-		add(T(inLog and L("<Sağ tık: Görev Günlüğünde aç>", "<Right-click: Open in Quest Log>")
+		add(T(inLog and ns.isClassicEra and L("<Sağ tık: Görev Günlüğünde aç>", "<Right-click: Open in Quest Log>")
 			or L("<Sağ tık: Haritada aç>", "<Right-click: Open on the map>")), GREEN[1], GREEN[2], GREEN[3])
 	end
 	if Core.isChatInputOpen() then
@@ -1793,12 +1710,16 @@ function H.openQuestContextMenu(anchorRow, item)
 				end,
 			}
 		end
-		entries[#entries + 1] = {
-			key = "openLog",
-			text = L("Görev Günlüğünde Aç", "Open in Quest Log"),
-			r = C_PARCH[1], g = C_PARCH[2], b = C_PARCH[3],
-			func = function() H.openTrackedQuest(item, true) end,
-		}
+		-- Classic Era: the game's Quest Log. WoW Forever: Navigator Forever's page; without it the entry above does the same
+		if ns.isClassicEra or hasNav or not item.mapID then
+			entries[#entries + 1] = {
+				key = "openLog",
+				text = ns.isClassicEra and L("Görev Günlüğünde Aç", "Open in Quest Log")
+					or hasNav and L("Haritada ve Detayda Aç", "Show on Map & Details") or L("Haritada Göster", "Show on Map"),
+				r = C_PARCH[1], g = C_PARCH[2], b = C_PARCH[3],
+				func = function() H.openTrackedQuest(item, true) end,
+			}
+		end
 		if Core.canShareQuest(qid) then
 			entries[#entries + 1] = {
 				key = "share",
@@ -1858,7 +1779,7 @@ function H.openQuestContextMenu(anchorRow, item)
 			sep:SetPoint("RIGHT", -6, 0)
 			sep:SetHeight(2)
 			sep:SetTexture(QL_HL)
-			sep:SetVertexColor(0.55, 0.44, 0.26, 0.55)
+			H.themed(sep, menu, 0.55, 0.44, 0.26, 0.55)
 			sep:Hide()
 			b._sep = sep
 			local fs = makeText(b, 11, FONT, C_PARCH[1], C_PARCH[2], C_PARCH[3])
@@ -1970,30 +1891,6 @@ function UI.toggleTracker()
 		H.trackDungeon(pick)
 	else
 		UI.openDungeonGuide()
-	end
-end
-
-local function paintQuestRowStatus(r, x, col, washAlpha)
-	if r._secTop then r._secTop:Hide() end
-	if r._secBot then r._secBot:Hide() end
-	if not col then
-		if r._secBg then r._secBg:Hide() end
-		if r._secAccent then r._secAccent:Hide() end
-		return
-	end
-	local cr, cg, cb = col[1], col[2], col[3]
-	if r._secAccent then
-		r._secAccent:ClearAllPoints()
-		r._secAccent:SetPoint("TOPLEFT", r, "TOPLEFT", 1 + (x or 0), -2)
-		r._secAccent:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", 1 + (x or 0), 2)
-		r._secAccent:SetWidth(2)
-		r._secAccent:SetVertexColor(cr, cg, cb, 0.88)
-		r._secAccent:Show()
-	end
-	if r._secBg then
-		local a = washAlpha or 0.14
-		setHorizontalGradient(r._secBg, cr * 0.45, cg * 0.45, cb * 0.45, a, cr * 0.12, cg * 0.12, cb * 0.12, 0.0)
-		r._secBg:Show()
 	end
 end
 
@@ -2229,171 +2126,219 @@ end
 
 function H.lightTrackerRow(r)
 	local it = r._item
-	local on = S.follow ~= nil and it ~= nil and it.kind == "quest" and it.quest ~= nil and S.follow.id == it.quest.id
+	local on = (S.follow ~= nil and it ~= nil and it.kind == "quest" and it.quest ~= nil and S.follow.id == it.quest.id)
+		or (it ~= nil and it.focused == true)
 	r._hl:SetAlpha(0.40)
 	r._hl:SetShown(on)
 	if r._followEdge then r._followEdge:SetShown(on) end
+	if r._markBase and r._markBase:IsShown() then
+		setAtlas(r._markBase, on and "UI-QuestPoi-QuestNumber-SuperTracked" or "UI-QuestPoi-QuestNumber", false)
+		setAtlas(r._markSign, it.complete and "UI-QuestIcon-TurnIn-Normal"
+			or on and "Quest-In-Progress-Icon-Brown" or "Quest-In-Progress-Icon-yellow", false)
+	end
+end
+
+-- The look of the game's Quest Log on a list row: the bar of a header, the round mark of a quest in the log, the plus sign
+-- of a chain. The loot rows of the book use the same buttons: H.hideLogArt puts all of it away.
+function H.attachLogArt(r)
+	local bar = {}
+	if atlasExists("common-button-list-collapseExpand") then
+		local b = r:CreateTexture(nil, "BACKGROUND", nil, -1)
+		b:SetAllPoints(r)
+		setAtlas(b, "common-button-list-collapseExpand", false)
+		H.themed(b, r, 1, 1, 1, 1, true)
+		local lit = r:CreateTexture(nil, "HIGHLIGHT")
+		lit:SetAllPoints(r)
+		setAtlas(lit, "common-button-list-collapseExpand", false)
+		lit:SetBlendMode("ADD")
+		lit:SetAlpha(0.4)
+		bar[1], bar[2] = b, lit
+	elseif atlasExists("Options_ListExpand_Left") then
+		-- Classic Era: the bars of its Settings window, the plus and minus are part of the right end
+		local left = r:CreateTexture(nil, "BACKGROUND", nil, -1)
+		left:SetPoint("TOPLEFT", 0, 0)
+		left:SetPoint("BOTTOMLEFT", 0, 0)
+		left:SetWidth(12)
+		setAtlas(left, "Options_ListExpand_Left", false)
+		local right = r:CreateTexture(nil, "BACKGROUND", nil, -1)
+		right:SetPoint("TOPRIGHT", 0, 0)
+		right:SetPoint("BOTTOMRIGHT", 0, 0)
+		right:SetWidth(28)
+		r._barEnd = right
+		local mid = r:CreateTexture(nil, "BACKGROUND", nil, -1)
+		mid:SetPoint("TOPLEFT", left, "TOPRIGHT", 0, 0)
+		mid:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT", 0, 0)
+		setAtlas(mid, "_Options_ListExpand_Middle", false)
+		bar[1], bar[2], bar[3] = left, mid, right
+	end
+	r._bar = bar
+	local sign = r:CreateTexture(nil, "ARTWORK")
+	sign:SetPoint("CENTER", r, "RIGHT", -16, 0)
+	r._barSign = sign
+	local title = makeText(r, 14, FONT, C_PARCH[1], C_PARCH[2], C_PARCH[3])
+	title:SetPoint("LEFT", r, "LEFT", 8, 0)
+	title:SetJustifyH("LEFT")
+	r._barTitle = title
+
+	if atlasExists("UI-QuestPoi-QuestNumber") and atlasExists("Quest-In-Progress-Icon-yellow") then
+		local base = r:CreateTexture(nil, "ARTWORK", nil, 1)
+		base:SetSize(32, 32)
+		r._markBase = base
+		local mark = r:CreateTexture(nil, "ARTWORK", nil, 2)
+		mark:SetSize(32, 32)
+		mark:SetPoint("CENTER", base, "CENTER", 0, 0)
+		r._markSign = mark
+	end
+
+	local fold = CreateFrame("Button", nil, r)
+	fold:SetSize(18, 18)
+	fold:SetPoint("TOPRIGHT", r, "TOPRIGHT", -6, -3)
+	fold:RegisterForClicks("LeftButtonUp")
+	local ft = fold:CreateTexture(nil, "ARTWORK")
+	ft:SetPoint("CENTER", 0, 0)
+	fold._sign = ft
+	fold:SetScript("OnClick", function() H.toggleChain(r._item) end)
+	fold:SetScript("OnEnter", function(self)
+		local it = r._item
+		if not (it and it.foldCount and GameTooltip) then return end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:ClearLines()
+		GameTooltip:AddLine(T(string.format(L("Önce yapılacak görevler: %d", "Quests to do first: %d"), it.foldCount)), C_TITLE[1], C_TITLE[2], C_TITLE[3])
+		GameTooltip:AddLine(T(it.foldOpen and L("<Sol tık: Gizle>", "<Left-click: Hide them>") or L("<Sol tık: Göster>", "<Left-click: Show them>")), 0.10, 1.00, 0.10)
+		GameTooltip:Show()
+	end)
+	fold:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+	fold:Hide()
+	r._fold = fold
+end
+
+-- The lines under a quest, each a text of its own: a long one goes on under its words, not under its dash (the game's
+-- indent would push every line after the first to the right). Returns their height.
+function H.paintQuestLines(r, text, width)
+	r._lines = r._lines or {}
+	local n, total = 0, 0
+	for line in text:gmatch("[^\n]+") do
+		n = n + 1
+		local fs = r._lines[n]
+		if not fs then
+			fs = makeText(r, 11, FONT, 0.76, 0.72, 0.64)
+			fs:SetPoint("TOPLEFT", n == 1 and r._name or r._lines[n - 1], "BOTTOMLEFT", 0, n == 1 and -2 or -1)
+			fs:SetJustifyH("LEFT")
+			if fs.SetWordWrap then fs:SetWordWrap(true) end
+			if fs.SetIndentedWordWrap then fs:SetIndentedWordWrap(true) end
+			r._lines[n] = fs
+		end
+		fs:SetWidth(width)
+		fs:SetText(line)
+		fs:Show()
+		total = total + math.max(11, fs.GetStringHeight and num(fs:GetStringHeight()) or 11) + 1
+	end
+	return total + 1
+end
+
+function H.hideLogArt(r)
+	for _, fs in ipairs(r._lines or {}) do fs:Hide() end
+	for _, t in ipairs(r._bar) do t:Hide() end
+	r._barSign:Hide()
+	r._barTitle:Hide()
+	r._fold:Hide()
+	if r._pic then r._pic:Hide() end
+	if r._markBase then r._markBase:Hide(); r._markSign:Hide() end
+end
+
+function H.setFoldSign(tex, open)
+	if atlasExists("common-button-list-plus") and setAtlas(tex, open and "common-button-list-minus" or "common-button-list-plus", true) then return end
+	tex:SetSize(16, 16)
+	tex:SetTexture(open and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up")
+end
+
+function H.toggleChain(it)
+	if not (it and it.foldCount and it.quest) then return end
+	S.dungeonChainOpen[it.quest.id] = not S.dungeonChainOpen[it.quest.id] or nil
+	if GameTooltip then GameTooltip:Hide() end
+	UI.updateDungeonTracker() -- paints the book too
 end
 
 function H.paintDungeonListRows(container, rowsPool, getRowFn, items, rowW, lightFn)
 	local y = 0
+	local function textH(fs, least) return math.max(least, fs.GetStringHeight and num(fs:GetStringHeight()) or least) end
 	for i, it in ipairs(items) do
 		local r = getRowFn(container, i)
 		r._item = it
 		if r._bossPic then r._bossPic:Hide() end
+		paintSectionChrome(r, false)
+		H.hideLogArt(r)
+		if r._followEdge then r._followEdge:Hide() end
+		r._icon:Hide()
+		r._name:ClearAllPoints()
+		if r._name.SetWordWrap then r._name:SetWordWrap(true) end
+		r._right:ClearAllPoints()
+		r._right:SetText("")
+		r._right:SetWidth(1)
+		r._sub:SetText("")
+		r._sub:Hide()
 		local x = it.indent or 0
 		local h
 		if it.kind == "dungeonSection" then
-			if y > 0 then y = y + 5 end
-			local c = it.color or C_TITLE
-			paintSectionChrome(r, true, c)
-			if r._followEdge then r._followEdge:Hide() end
-			local sInfo = it.sectionKey and SECTION_ICONS[it.sectionKey] or nil
-			if sInfo then
-				r._icon:Show()
-				r._icon:SetSize(13, 13)
-				if r._icon.SetTexCoord then r._icon:SetTexCoord(0, 1, 0, 1) end
-				if r._icon.SetDesaturated then r._icon:SetDesaturated(false) end
-				r._icon:ClearAllPoints()
-				r._icon:SetPoint("LEFT", r, "LEFT", 8, 0)
-				r._icon:SetTexture(sInfo.tex)
-				if sInfo.tint then r._icon:SetVertexColor(c[1], c[2], c[3], 1) else r._icon:SetVertexColor(1, 1, 1, 1) end
-				r._name:ClearAllPoints()
-				r._name:SetPoint("LEFT", r._icon, "RIGHT", 5, 0)
+			if y > 0 then y = y + 6 end
+			for _, t in ipairs(r._bar) do t:Show() end
+			r._name:SetPoint("LEFT", r, "LEFT", 8, 0)
+			r._name:SetText("")
+			r._barTitle:Show()
+			r._barTitle:SetWidth(rowW - 40)
+			r._barTitle:SetText(it.display)
+			if r._barEnd then
+				setAtlas(r._barEnd, it.collapsed and "Options_ListExpand_Right" or "Options_ListExpand_Right_Expanded", false)
 			else
-				r._icon:Hide()
-				r._name:ClearAllPoints()
-				r._name:SetPoint("LEFT", r, "LEFT", 9, 0)
+				r._barSign:Show()
+				H.setFoldSign(r._barSign, not it.collapsed)
 			end
-			if r._name.SetWordWrap then r._name:SetWordWrap(true) end
-			r._name:SetTextColor(math.min(1, c[1] * 1.08), math.min(1, c[2] * 1.08), math.min(1, c[3] * 1.08))
-			r._right:ClearAllPoints()
-			r._right:SetPoint("RIGHT", r, "RIGHT", -6, 0)
-			r._right:SetText(it.collapsed and "[+]" or "[-]")
-			r._right:SetTextColor(c[1], c[2], c[3])
-			r._right:SetWidth(22)
-			r._name:SetWidth(rowW - (sInfo and 54 or 38))
+			h = textH(r._barTitle, 14) + 9
+		elseif it.kind == "note" then
+			if y > 0 then y = y + 6 end
+			r._name:SetPoint("TOPLEFT", r, "TOPLEFT", 9, -4)
+			if it.warn then r._name:SetTextColor(1.00, 0.62, 0.26) else r._name:SetTextColor(0.72, 0.68, 0.60) end
+			r._name:SetWidth(rowW - 18)
 			r._name:SetText(it.display)
-			r._sub:SetText("")
-			r._sub:Hide()
-			h = 24
-		elseif it.kind == "sharedStep" then
-			paintSectionChrome(r, false)
-			if r._followEdge then r._followEdge:Hide() end
-			r._icon:Show()
-			r._icon:SetSize(14, 14)
-			if r._icon.SetTexCoord then r._icon:SetTexCoord(0, 1, 0, 1) end
-			r._icon:ClearAllPoints()
-			r._icon:SetPoint("TOPLEFT", r, "TOPLEFT", 4 + x, -3)
-			r._icon:SetTexture("Interface\\GossipFrame\\BinderGossipIcon")
-			if r._icon.SetDesaturated then r._icon:SetDesaturated(false) end
-			r._icon:SetVertexColor(0.84, 0.78, 0.62, 0.90)
-			r._name:ClearAllPoints()
-			r._name:SetPoint("TOPLEFT", r._icon, "TOPRIGHT", 5, -1)
-			if r._name.SetWordWrap then r._name:SetWordWrap(true) end
-			r._name:SetTextColor(0.82, 0.78, 0.70)
-			r._right:ClearAllPoints()
-			r._right:SetPoint("TOPRIGHT", r, "TOPRIGHT", -4, -4)
-			r._right:SetText("")
-			r._right:SetWidth(1)
-			r._name:SetWidth(rowW - 31 - x)
-			r._name:SetText(it.display)
-			r._sub:SetText("")
-			r._sub:Hide()
-			h = 8 + math.max(12, r._name.GetStringHeight and num(r._name:GetStringHeight()) or 12)
+			h = 8 + textH(r._name, 12)
 		else
 			local st = it.quest.status
-			local isInsideGiver = (st == "available") and it.quest.giver and it.quest.giver.inside == true
-			local railCol, washA
-			if st == "done" then
-				railCol, washA = { 0.42, 0.80, 0.48 }, 0.08
-			elseif st == "active" and it.complete then
-				railCol, washA = { 0.34, 0.96, 0.48 }, 0.19
-			elseif st == "active" then
-				railCol, washA = { 0.34, 0.80, 1.00 }, 0.16
-			elseif it.isStarter then
-				railCol, washA = { 1.00, 0.84, 0.24 }, 0.18
-			elseif st == "available" then
-				railCol, washA = isInsideGiver and { 1.00, 0.72, 0.28 } or { 0.44, 0.94, 0.48 }, 0.15
-			elseif st == "locked" then
-				railCol, washA = { 0.96, 0.62, 0.24 }, 0.13
-			end
-			paintQuestRowStatus(r, x, railCol, washA)
-			r._icon:Show()
-			r._icon:SetSize(14, 14)
-			if r._icon.SetTexCoord then r._icon:SetTexCoord(0, 1, 0, 1) end
-			r._icon:ClearAllPoints()
-			r._icon:SetPoint("TOPLEFT", r, "TOPLEFT", 6 + x, -3)
-			r._name:ClearAllPoints()
-			r._name:SetPoint("TOPLEFT", r._icon, "TOPRIGHT", 5, -1)
-			if r._name.SetWordWrap then r._name:SetWordWrap(true) end
-			r._right:ClearAllPoints()
-			r._right:SetPoint("TOPRIGHT", r, "TOPRIGHT", -4, -4)
-			if st == "done" then
-				r._icon:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
-				if r._icon.SetDesaturated then r._icon:SetDesaturated(false) end
-				r._icon:SetVertexColor(0.42, 0.92, 0.48, 0.95)
-				r._name:SetTextColor(0.56, 0.72, 0.58)
+			if st == "active" and r._markBase then
+				r._markBase:ClearAllPoints()
+				r._markBase:SetPoint("CENTER", r, "TOPLEFT", 16 + x, -13)
+				r._markBase:Show()
+				r._markSign:Show()
 			else
-				r._icon:SetTexture(st ~= "active" and "Interface\\GossipFrame\\AvailableQuestIcon"
-					or it.complete and "Interface\\GossipFrame\\ActiveQuestIcon" or "Interface\\GossipFrame\\IncompleteQuestIcon")
-				if r._icon.SetDesaturated then r._icon:SetDesaturated(st == "locked") end
-				if st == "locked" then
-					r._icon:SetVertexColor(0.92, 0.68, 0.34, 0.80)
-					r._name:SetTextColor(0.84, 0.74, 0.56)
-				elseif st == "active" and not it.complete then
-					r._icon:SetVertexColor(0.45, 0.86, 1.0, 1)
-					r._name:SetTextColor(it.diffR, it.diffG, it.diffB)
-				else
-					r._icon:SetVertexColor(1, 1, 1, 1)
-					r._name:SetTextColor(it.diffR, it.diffG, it.diffB)
-				end
+				r._icon:Show()
+				r._icon:SetSize(16, 16)
+				if r._icon.SetTexCoord then r._icon:SetTexCoord(0, 1, 0, 1) end
+				r._icon:ClearAllPoints() -- a loot row had it at its left edge
+				r._icon:SetPoint("CENTER", r, "TOPLEFT", 16 + x, -12)
+				r._icon:SetTexture(st == "done" and "Interface\\RaidFrame\\ReadyCheck-Ready"
+					or st == "active" and "Interface\\GossipFrame\\ActiveQuestIcon" or "Interface\\GossipFrame\\AvailableQuestIcon")
+				if r._icon.SetDesaturated then r._icon:SetDesaturated(st == "locked" or (st == "active" and not it.complete)) end
+				r._icon:SetVertexColor(1, 1, 1, st == "locked" and 0.7 or 1)
 			end
-			local need = ""
-			if it.isStarter then
-				need = T(it.right or L("> BAŞLA", "> START"))
-				r._right:SetTextColor(1.0, 0.86, 0.28)
-			elseif st == "done" then
-				need = T(L("Tamam", "Done"))
-				r._right:SetTextColor(0.45, 0.88, 0.52)
-			elseif st == "active" and it.complete then
-				need = T(L("[TESLİM]", "[TURN IN]"))
-				r._right:SetTextColor(0.36, 0.98, 0.48)
-			elseif st == "active" then
-				need = T(L("[BİZDE]", "[IN LOG]"))
-				r._right:SetTextColor(0.44, 0.84, 1.00)
-			elseif st == "locked" and (it.quest.needLevel or it.quest.needReputation) then
-				need = T(it.right or "")
-				r._right:SetTextColor(0.95, 0.55, 0.42)
-			elseif st == "locked" and not it.stepFor and it.quest.chainTotal and it.quest.chainTotal > 1 then
-				need = T(L("Zincir ", "Chain ")) .. (it.chainClosed and "+" or "") .. tostring(it.quest.chainDone or 0) .. "/" .. tostring(it.quest.chainTotal)
-				r._right:SetTextColor(1.00, 0.72, 0.30)
-			elseif st == "locked" then
-				need = T(L("[ZİNCİR]", "[CHAIN]"))
-				r._right:SetTextColor(1.00, 0.72, 0.30)
-			elseif it.quest.keyTag then
-				need = T(it.quest.keyTag == "key" and L("[ANAHTAR]", "[KEY]") or L("[İZİN]", "[ATTUNE]"))
-				r._right:SetTextColor(1.0, 0.82, 0.25)
-			elseif st == "available" then
-				need = T(isInsideGiver and L("[İÇERİDE]", "[INSIDE]") or L("[AL]", "[PICK UP]"))
-				if isInsideGiver then r._right:SetTextColor(1.00, 0.74, 0.30)
-				else r._right:SetTextColor(0.48, 0.96, 0.54) end
-			else
-				r._right:SetTextColor(0.75, 0.70, 0.62)
+			local edge = 8
+			if it.foldCount then
+				edge = 28
+				r._fold:Show()
+				H.setFoldSign(r._fold._sign, it.foldOpen)
 			end
-			r._right:SetText(need)
-			local needW = need ~= "" and math.ceil(H.textWidth(r._right)) + 4 or 1
-			r._right:SetWidth(needW)
-			r._name:SetWidth(rowW - 34 - x - needW)
+			r._right:SetPoint("TOPRIGHT", r, "TOPRIGHT", -edge, -6)
+			r._right:SetText(T(it.right or ""))
+			local tagW = (it.right or "") ~= "" and math.ceil(H.textWidth(r._right)) + 4 or 1
+			r._right:SetWidth(tagW)
+			local cr, cg, cb = it.diffR, it.diffG, it.diffB
+			if st == "done" then cr, cg, cb = 0.55, 0.55, 0.55 end
+			r._name:SetTextColor(cr, cg, cb)
+			r._right:SetTextColor(cr, cg, cb)
+			r._name:SetPoint("TOPLEFT", r, "TOPLEFT", 31 + x, -6)
+			r._name:SetWidth(rowW - 31 - x - edge - tagW - 6)
 			r._name:SetText(it.display)
-			local text = it.lines or ""
-			r._sub:SetWidth(rowW - 29 - x)
-			r._sub:SetText(text)
-			r._sub:SetShown(text ~= "")
-			h = 8 + math.max(12, r._name.GetStringHeight and num(r._name:GetStringHeight()) or 12)
-			if text ~= "" then
-				local _, breaks = text:gsub("\n", "")
-				h = h + (r._sub.GetStringHeight and num(r._sub:GetStringHeight()) or (breaks + 1) * 12) + 3
+			h = 6 + textH(r._name, 12) + 5
+			if it.lines then
+				h = h + H.paintQuestLines(r, it.lines, rowW - 31 - x - 8)
 			end
 		end
 		r:ClearAllPoints()
@@ -2428,6 +2373,7 @@ function H.openDungeonPicker(anchor)
 		end)
 		p:SetClampedToScreen(true)
 		p:EnableMouse(true)
+		p._themeArea = "bars" -- the tracker's own menu
 		styleCamelotWindow(p)
 		if p._borderFrame then p._borderFrame:SetFrameLevel((p:GetFrameLevel() or 10) + 6) end
 
@@ -2534,6 +2480,7 @@ function H.openDungeonPicker(anchor)
 	p:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
 	p._syncBar()
 	p:Show()
+	if p.Raise then p:Raise() end -- over the book, which is on the same layer
 end
 
 function H.buildDungeonTracker()
@@ -2797,21 +2744,15 @@ function H.getTrackerRow(f, i)
 	under:SetJustifyH("LEFT")
 	if under.SetSpacing then under:SetSpacing(1) end
 	r._sub = under
+	H.attachLogArt(r)
 
 	r:SetScript("OnEnter", function(self)
 		local it = self._item
-		if not it then return end
+		if not it or it.kind ~= "quest" then return end
 		self._hl:SetAlpha(0.55)
 		self._hl:Show()
 		if it.kind == "quest" and GameTooltip then
 			H.showQuestTip(self, it)
-		elseif it.kind == "sharedStep" and GameTooltip then
-			GameTooltip:SetOwner(self, "ANCHOR_NONE")
-			GameTooltip:ClearLines()
-			GameTooltip:AddLine(T(it.jumpName or ""), C_TITLE[1], C_TITLE[2], C_TITLE[3])
-			GameTooltip:AddLine(T(L("Bu ön görev zinciri yukarıdaki görevle ortak.", "This prerequisite chain is shared with the quest above.")), 0.84, 0.82, 0.76, true)
-			GameTooltip:Show()
-			H.placeTrackerTip(self)
 		end
 	end)
 	r:SetScript("OnLeave", function(self)
@@ -2830,22 +2771,13 @@ function H.getTrackerRow(f, i)
 			end
 			return
 		end
-		if it.kind == "sharedStep" then
-			local targetIt = it.jumpQuestId and H.getTrackedItem(it.jumpQuestId)
-			if targetIt then
-				if btn == "RightButton" then H.openTrackedQuest(targetIt)
-				else S.dungeonTour = false; H.followQuest(targetIt); UI.updateDungeonTracker() end
-			end
-			return
-		end
 		if not it.quest or Core.tryLinkQuestToChat(it.quest.id) then return end
 		if it.quest.status == "done" then
 			if btn == "RightButton" then H.openTrackedQuest(it) end
 			return
 		end
-		if IsShiftKeyDown and IsShiftKeyDown() and it.hasChainToggle then
-			S.dungeonChainCollapsed[it.quest.id] = not (S.dungeonChainCollapsed[it.quest.id] == true)
-			UI.updateDungeonTracker()
+		if IsShiftKeyDown and IsShiftKeyDown() and it.foldCount then
+			H.toggleChain(it)
 			return
 		end
 		if btn == "RightButton" then
@@ -2918,9 +2850,9 @@ function H.paintDungeonTracker()
 		if not H.isHiddenLow(q) then quests[#quests + 1] = q end
 	end
 	H.addDungeonQuestRows(items, quests, dungeon, {
-		collapsed = collapsed, chainCollapsed = S.dungeonChainCollapsed,
+		collapsed = collapsed,
 		showDone = showDone, doneQuests = sum and sum.doneQuests,
-		showRewards = showRew, insideMode = insideMode, tracker = true,
+		showRewards = showRew, insideMode = insideMode,
 	})
 	for _, it in ipairs(items) do
 		it.tracked = true
@@ -2958,7 +2890,7 @@ function H.paintDungeonTracker()
 	local act = sum and sum.active or 0
 	local frac = total > 0 and ((done + act * 0.35) / total) or 0
 	H.paintNativeProgressBar(f._progBar, frac, total > 0 and done == total, insideMode,
-		string.format(L("%d/%d Tamam  |  %d Aktif", "%d/%d Done  |  %d Active"), done, total, act))
+		string.format(L("%d/%d görev tamam", "%d/%d quests done"), done, total))
 
 	local waiting = nextStep and (nextStep.action == "wait" or nextStep.action == "done")
 	local tourLabel = S.dungeonTour and L("Tur Aktif", "Tour On")
@@ -3114,7 +3046,7 @@ end
 
 function H.isLootTipActive()
 	local bookShown = W.dungeonGuide and W.dungeonGuide:IsShown()
-	local runShown = ns.RunUI and ns.RunUI.isRunHudShown and ns.RunUI.isRunHudShown()
+	local runShown = ns.RunUI and (ns.RunUI.isRunHudShown() or ns.RunUI.isBossPopupShown())
 	if not (S.lootTipRow and (bookShown or runShown)) then return false end
 	local tip = H.getLootTooltip()
 	if tip and tip.GetOwner then
@@ -3205,7 +3137,7 @@ function H.showLootItemTip(row, it, compareOn)
 			if relX > anchorX - 10 and relX <= rW + 8 then anchorX = relX + 16 end
 		end
 	end
-	anchorX = math.max(96, math.min(rW + 10, anchorX))
+	anchorX = it.beside and rW + 4 or math.max(96, math.min(rW + 10, anchorX))
 	tip:ClearAllPoints()
 	tip:SetPoint("TOPLEFT", row, "TOPLEFT", anchorX, 4)
 
@@ -3226,6 +3158,7 @@ function H.showLootItemTip(row, it, compareOn)
 		tip:AddLine(" ")
 		tip:AddLine(T(it.sourceText), 0.68, 0.86, 1.0, true)
 	end
+	for _, line in ipairs(ns.Bis and ns.Bis.tipLines(it.itemID) or {}) do tip:AddLine(T(line), 1.0, 0.82, 0.0, true) end
 	local seenLine = H.formatSeenDrops(it._seenDrops or (it.tuple and it.tuple[7]))
 	if seenLine then
 		if not (it.sourceText and it.sourceText ~= "") then tip:AddLine(" ") end
@@ -3313,8 +3246,8 @@ function H.styleGuideFilterOrb(b, active)
 	b._active = active == true
 	if b._glow then b._glow:SetShown(b._active) end
 	if b._border then
-		if b._active then b._border:SetVertexColor(1.0, 0.88, 0.38, 1.0)
-		else b._border:SetVertexColor(0.76, 0.72, 0.64, 0.88) end
+		if b._active then H.meant(b._border, 1.0, 0.88, 0.38, 1.0)
+		else H.themed(b._border, b, 0.76, 0.72, 0.64, 0.88, true) end
 	end
 	if b._icon then
 		if b._icon.SetDesaturated then b._icon:SetDesaturated(false) end
@@ -3335,7 +3268,7 @@ function H.getGuideCard(g, i)
 			insets = { left = 3, right = 3, top = 3, bottom = 3 },
 		})
 		c:SetBackdropColor(0.08, 0.07, 0.06, 0.96)
-		c:SetBackdropBorderColor(C_BRONZE2[1] * 1.5, C_BRONZE2[2] * 1.5, C_BRONZE2[3] * 1.5, 0.95)
+		H.themed(c, c, C_BRONZE2[1] * 1.5, C_BRONZE2[2] * 1.5, C_BRONZE2[3] * 1.5, 0.95)
 	end
 
 	-- Crop cleanly below the "WORLD OF WARCRAFT" LoadingScreen header (v=0.25..0.77) at natural ~2:1 ratio
@@ -3429,7 +3362,7 @@ function H.getGuideCard(g, i)
 	c:SetScript("OnEnter", function(self)
 		if self._hl then self._hl:Show() end
 		if self._art then self._art:SetVertexColor(1.0, 1.0, 1.0, 1.0) end
-		if self.SetBackdropBorderColor then self:SetBackdropBorderColor(1.0, 0.82, 0.28, 1.0) end
+		if self.SetBackdropBorderColor then H.meant(self, 1.0, 0.82, 0.28, 1.0) end
 		local d = self._dungeon
 		if d and GameTooltip then
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -3461,8 +3394,8 @@ function H.getGuideCard(g, i)
 		if self._hl then self._hl:Hide() end
 		if self._art then self._art:SetVertexColor(0.96, 0.96, 0.96, 1.0) end
 		if self.SetBackdropBorderColor then
-			if self._highlight then self:SetBackdropBorderColor(0.95, 0.78, 0.28, 0.95)
-			else self:SetBackdropBorderColor(C_BRONZE2[1] * 1.5, C_BRONZE2[2] * 1.5, C_BRONZE2[3] * 1.5, 0.95) end
+			if self._highlight then H.meant(self, 0.95, 0.78, 0.28, 0.95)
+			else H.themed(self, self, C_BRONZE2[1] * 1.5, C_BRONZE2[2] * 1.5, C_BRONZE2[3] * 1.5, 0.95) end
 		end
 		if GameTooltip then GameTooltip:Hide() end
 	end)
@@ -3491,7 +3424,7 @@ function H.ensureGuideBossPortrait(r)
 			tile = true, tileSize = 16, edgeSize = 8,
 			insets = { left = 2, right = 2, top = 2, bottom = 2 },
 		})
-		pic:SetBackdropBorderColor(C_BRONZE2[1] * 1.6, C_BRONZE2[2] * 1.6, C_BRONZE2[3] * 1.6, 0.95)
+		H.themed(pic, r, C_BRONZE2[1] * 1.6, C_BRONZE2[2] * 1.6, C_BRONZE2[3] * 1.6, 0.95)
 	end
 	local ico = pic:CreateTexture(nil, "ARTWORK")
 	ico:SetSize(20, 20)
@@ -3554,10 +3487,11 @@ function H.getGuideRow(g, i)
 	under:SetJustifyH("LEFT")
 	if under.SetSpacing then under:SetSpacing(1) end
 	r._sub = under
+	H.attachLogArt(r)
 
 	r:SetScript("OnEnter", function(self)
 		local it = self._item
-		if not it then return end
+		if not it or it.kind == "note" or it.kind == "dungeonSection" then return end
 		self._hl:SetAlpha(0.50)
 		self._hl:Show()
 		if it.kind == "quest" and GameTooltip then
@@ -3636,22 +3570,6 @@ function H.getGuideRow(g, i)
 			end
 			return
 		end
-		if it.kind == "sharedStep" and it.jumpQuestId then
-			local loc = Core.getQuestGiver(it.jumpQuestId, it.mapID)
-			if btn == "RightButton" then
-				local base = H.getTrackedItem(it.jumpQuestId, true)
-				local qObj = (base and base.quest) or { id = it.jumpQuestId, name = it.jumpName, status = "available" }
-				local jumpIt = {
-					kind = "quest", quest = qObj, mapID = (base and base.mapID) or it.mapID,
-					tracked = true, fromGuide = true, dungeonKey = g._selectedKey,
-					stepForId = base and base.stepForId or nil, complete = base and base.complete or nil,
-				}
-				H.openQuestContextMenu(self, jumpIt)
-			elseif loc then
-				Core.setWaypoint(loc.mapID, loc.nx, loc.ny, it.jumpName or ("#" .. tostring(it.jumpQuestId)))
-			end
-			return
-		end
 		if not it.quest or Core.tryLinkQuestToChat(it.quest.id) then return end
 		if btn == "RightButton" then
 			H.openQuestContextMenu(self, it)
@@ -3665,17 +3583,70 @@ function H.getGuideRow(g, i)
 	return r
 end
 
+-- An item's picture in a frame of its quality's colour, with a short mark on its corner
+function H.makeQualityIcon(parent, size)
+	local w = CreateFrame("Frame", nil, parent, BD)
+	w:SetSize(size, size)
+	if w.SetBackdrop then
+		w:SetBackdrop({
+			bgFile = DARK_BG, edgeFile = TIP_BDR,
+			tile = true, tileSize = 16, edgeSize = 8,
+			insets = { left = 2, right = 2, top = 2, bottom = 2 },
+		})
+		w:SetBackdropColor(0.05, 0.04, 0.04, 0.95)
+	end
+	local ico = w:CreateTexture(nil, "ARTWORK")
+	ico:SetPoint("TOPLEFT", 3, -3)
+	ico:SetPoint("BOTTOMRIGHT", -3, 3)
+	if ico.SetTexCoord then ico:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+	w._ico = ico
+	local badge = makeText(w, 10, FONT, 1, 1, 1, "OUTLINE")
+	badge:SetPoint("BOTTOMRIGHT", w, "BOTTOMRIGHT", -3, 3)
+	w._badge = badge
+	return w
+end
+
+function H.paintQualityIcon(w, icon, quality, badge)
+	local qr = H.LOOT_Q_RGB[quality] or H.LOOT_Q_RGB[1]
+	w._ico:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+	if w.SetBackdropBorderColor then w:SetBackdropBorderColor(qr[1], qr[2], qr[3], 0.96) end
+	w._badge:SetText(badge or "")
+end
+
+-- "Shoulder, Cloth": the slot, and the armour's kind where it matters
+function H.lootSlotText(itemID, slot)
+	local txt = H.formatLootSlot(slot)
+	if txt == "" or slot == "Back" or not (C_Item and C_Item.GetItemInfoInstant) then return txt end
+	local okI, _, _, _, _, _, classID, subID = pcall(C_Item.GetItemInfoInstant, itemID)
+	local kind = okI and not ns.isSecret(classID) and classID == 4 and num(subID) or nil
+	if not kind or kind < 1 or kind > 4 then return txt end
+	return txt .. ", " .. L(ns.ARMOR_SUB_LABEL[kind][1], ns.ARMOR_SUB_LABEL[kind][2])
+end
+
+-- A boss's name across the whole list, its items under it in cells: two beside each other where there is room
 function H.paintDungeonLootRows(g, items, rowW)
 	local y = 0
+	local cols = rowW >= 600 and 2 or 1
+	local cellW = math.floor((rowW - (cols - 1) * 6) / cols)
+	local line, lineH = {}, 0
+	local function endLine()
+		if #line == 0 then return end
+		for _, cell in ipairs(line) do cell:SetHeight(lineH) end
+		y = y + lineH + 4
+		line, lineH = {}, 0
+	end
 	for i, it in ipairs(items) do
 		local r = H.getGuideRow(g, i)
 		r._item = it
 		if r._followEdge then r._followEdge:Hide() end
+		H.hideLogArt(r)
 		r._hl:Hide()
 		r._sub:SetText("")
 		r._sub:Hide()
+		if it.focused then H.lightTrackerRow(r) end
 		local h
 		if it.kind == "lootBoss" then
+			endLine()
 			if y > 0 then y = y + 3 end
 			local bCol = (it.bossKind == "rare") and { 0.48, 0.84, 1.00 } or C_TITLE
 			paintSectionChrome(r, true, bCol)
@@ -3683,8 +3654,8 @@ function H.paintDungeonLootRows(g, items, rowW)
 			local pic = H.ensureGuideBossPortrait(r)
 			pic:Show()
 			if pic.SetBackdropBorderColor then
-				if it.bossKind == "rare" then pic:SetBackdropBorderColor(0.58, 0.86, 1.0, 0.95)
-				else pic:SetBackdropBorderColor(C_BRONZE2[1] * 1.6, C_BRONZE2[2] * 1.6, C_BRONZE2[3] * 1.6, 0.95) end
+				if it.bossKind == "rare" then H.meant(pic, 0.58, 0.86, 1.0, 0.95)
+				else H.themed(pic, r, C_BRONZE2[1] * 1.6, C_BRONZE2[2] * 1.6, C_BRONZE2[3] * 1.6, 0.95) end
 			end
 			local usedPortrait = H.setBossAvatarTexture(pic._ico, it.displayId, it.bossKind, pic._mask)
 			pic._ico:SetSize(usedPortrait and 20 or 16, usedPortrait and 20 or 16)
@@ -3706,30 +3677,26 @@ function H.paintDungeonLootRows(g, items, rowW)
 			if r._bossPic then r._bossPic:Hide() end
 			local name, q, ilvl, slot, icon, link, isFo, seenDrops = Core.getItemDisplayInfo(it.tuple)
 			it._name, it._q, it._ilvl, it._slot, it._icon, it._link, it._seenDrops = name, q, ilvl, slot, icon, link, seenDrops
-			local x = it.indent or 0
-			r._icon:Show()
-			r._icon:ClearAllPoints()
-			r._icon:SetPoint("LEFT", r, "LEFT", 6 + x, 0)
-			r._icon:SetSize(18, 18)
-			r._icon:SetTexture(icon)
-			if r._icon.SetTexCoord then r._icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
-			if r._icon.SetDesaturated then r._icon:SetDesaturated(false) end
-			r._icon:SetVertexColor(1, 1, 1, 1)
-			local slotTxt = H.formatLootSlot(slot)
-			local mParts = {}
-			if slotTxt ~= "" then mParts[#mParts + 1] = slotTxt end
-			if ilvl > 0 then mParts[#mParts + 1] = "iLv " .. tostring(ilvl) end
-			local meta = table.concat(mParts, "  |  ")
-			r._right:ClearAllPoints()
-			r._right:SetPoint("RIGHT", r, "RIGHT", -6, 0)
-			r._right:SetText(T(meta))
-			r._right:SetTextColor(0.76, 0.72, 0.64)
-			local metaW = meta ~= "" and math.min(216, math.max(54, math.ceil(H.textWidth(r._right)) + 6)) or 1
-			r._right:SetWidth(metaW)
+			if #line == cols then endLine() end
+			setHorizontalGradient(r._secBg, 0.20, 0.17, 0.13, 0.55, 0.12, 0.10, 0.08, 0.22)
+			r._secBg:Show()
+			r._icon:Hide()
+			r._pic = r._pic or H.makeQualityIcon(r, 34)
+			r._pic:ClearAllPoints()
+			r._pic:SetPoint("LEFT", r, "LEFT", 4, 0)
+			H.paintQualityIcon(r._pic, icon, q)
+			r._pic:Show()
+			r._right:SetText("")
+			r._right:SetWidth(1)
+			local textW = cellW - 54
+			local meta = H.lootSlotText(it.itemID, slot)
+			if ilvl > 0 then meta = meta .. (meta ~= "" and "  |  " or "") .. "iLv " .. tostring(ilvl) end
+			r._sub:SetWidth(textW)
+			r._sub:SetText(T(meta))
+			r._sub:Show()
 			r._name:ClearAllPoints()
-			r._name:SetPoint("LEFT", r._icon, "RIGHT", 6, 0)
-			if r._name.SetWordWrap then r._name:SetWordWrap(false) end
-			r._name:SetWidth(math.max(120, rowW - 38 - x - metaW))
+			if r._name.SetWordWrap then r._name:SetWordWrap(true) end
+			r._name:SetWidth(textW)
 			local disp = T(name)
 			if ns.RunTracker and ns.RunTracker.isItemReserved and it.itemID then
 				local isRes, resRec = ns.RunTracker.isItemReserved(it.itemID, false)
@@ -3742,17 +3709,30 @@ function H.paintDungeonLootRows(g, items, rowW)
 				disp = "|cffffd700*|r " .. disp
 			end
 			if isFo then disp = disp .. " |cff55d6ff[" .. T(L("Yeni", "New")) .. "]|r" end
+			local bis = ns.Bis and it.itemID and ns.Bis.rowTag(it.itemID)
+			if bis then disp = bis .. " " .. disp end
 			r._name:SetText(disp)
 			local qr = H.LOOT_Q_RGB[q] or H.LOOT_Q_RGB[1]
 			r._name:SetTextColor(qr[1], qr[2], qr[3])
-			h = 24
+			local nameH, subH = math.max(12, num(r._name:GetStringHeight()) or 12), math.max(11, num(r._sub:GetStringHeight()) or 11)
+			h = math.max(40, math.ceil(nameH + subH) + 12)
+			r._name:SetPoint("TOPLEFT", r, "TOPLEFT", 46, -math.floor((h - nameH - subH - 2) / 2))
 		end
+		it._y = y
 		r:ClearAllPoints()
-		r:SetPoint("TOPLEFT", g._child, "TOPLEFT", 0, -y)
-		r:SetSize(rowW, h)
+		if it.kind == "lootBoss" then
+			r:SetPoint("TOPLEFT", g._child, "TOPLEFT", 0, -y)
+			r:SetSize(rowW, h)
+			y = y + h + 4
+		else
+			r:SetPoint("TOPLEFT", g._child, "TOPLEFT", #line * (cellW + 6), -y)
+			r:SetSize(cellW, h)
+			line[#line + 1] = r
+			lineH = math.max(lineH, h)
+		end
 		r:Show()
-		y = y + h
 	end
+	endLine()
 	for i = #items + 1, #g._rightRows do
 		local pr = g._rightRows[i]
 		pr._item = nil
@@ -3760,6 +3740,26 @@ function H.paintDungeonLootRows(g, items, rowW)
 		pr:Hide()
 	end
 	return y
+end
+
+-- Brings the row a click on another page asked for into view, with its boss's name above it where both have room
+function H.scrollToFocus(g, items, height)
+	local focus, bossY, y = S.lootFocus, nil, nil
+	for _, it in ipairs(items) do
+		if it.kind == "lootBoss" then bossY = it._y end
+		if it.focused then y = it._y; break end
+	end
+	if not y then return end
+	local function go()
+		if S.lootFocus ~= focus then return end
+		local view = num(g._scroll:GetHeight()) or 0
+		if view < 40 or view > 600 then view = 340 end
+		local top = (bossY and y + 44 - bossY <= view) and bossY or (y - view / 2)
+		g._scroll:SetVerticalScroll(math.max(0, math.min(top, height - view)))
+		g._syncBar()
+	end
+	go()
+	if C_Timer and C_Timer.After then C_Timer.After(0, go) end -- again when a window that was closed has its size
 end
 
 function H.hasDungeonLoot()
@@ -3783,6 +3783,7 @@ function H.buildDungeonGuide()
 	local g = CreateFrame("Frame", "DungeonBookForeverFrame", UIParent, BD)
 	g:SetSize(G.w, G.h)
 	g:SetFrameStrata("DIALOG")
+	g:SetFrameLevel(20) -- over the game's countdown bar (TimerTracker: same layer, level 2), which hid the title; its popups raise themselves
 	g:SetClampedToScreen(true)
 	g:SetMovable(true)
 	g:EnableMouse(true)
@@ -3895,6 +3896,10 @@ function H.buildDungeonGuide()
 	local orbReals = H.makeGuideFilterOrb(iconBar, "reals", 133799,
 		"Undermine Real", "Undermine Reals", "Tarnished Undermine Real satıcısı (Booty Bay) ve günlük boss takibi.", "Tarnished Undermine Real Booty Bay vendor and daily boss tracker.",
 		function() setGuideFilter("reals") end)
+	local orbBis = H.makeGuideFilterOrb(iconBar, "bis", "Interface\\Icons\\INV_Sword_39",
+		"En İyi Eşyalar (BiS)", "Best Items (BiS)", "Sınıfın ve uzmanlığın için her yuvanın en iyi eşyaları ve nereden düştükleri.",
+		"The best items for your class and spec, slot by slot, and where they drop.",
+		function() setGuideFilter("bis") end)
 	local orbRuns = H.makeGuideFilterOrb(iconBar, "runs", "Interface\\Icons\\INV_Misc_PocketWatch_01",
 		"Tur Geçmişi", "Run History", "Tamamlanan zindan turları, süre, gold, XP ve loot zarları.", "Past dungeon runs with timer, gold, XP and loot rolls.",
 		function() setGuideFilter("runs") end)
@@ -3904,24 +3909,27 @@ function H.buildDungeonGuide()
 	local orbReserve = H.makeGuideFilterOrb(iconBar, "reserve", "Interface\\Icons\\INV_Crown_01",
 		"Rezerve & Kural", "Reserves & Rules", "Eşya rezerve (HR), fısıltı şablonları ve parti/baskın ganimet kuralları.", "Item reserves (HR), whisper templates, and party/raid loot rules.",
 		function() setGuideFilter("reserve") end)
+	-- WoW Forever has one button more; closer together, the title after them still has its room
+	local gap = ns.isForever and 2 or 5
 	orbAll:SetPoint("LEFT", iconBar, "LEFT", 4, 0)
-	orbDung:SetPoint("LEFT", orbAll, "RIGHT", 5, 0)
-	orbRaid:SetPoint("LEFT", orbDung, "RIGHT", 5, 0)
-	orbTiers:SetPoint("LEFT", orbRaid, "RIGHT", 5, 0)
+	orbDung:SetPoint("LEFT", orbAll, "RIGHT", gap, 0)
+	orbRaid:SetPoint("LEFT", orbDung, "RIGHT", gap, 0)
+	orbTiers:SetPoint("LEFT", orbRaid, "RIGHT", gap, 0)
+	orbBis:SetPoint("LEFT", orbTiers, "RIGHT", gap, 0)
 	if ns.isForever then
-		orbReals:SetPoint("LEFT", orbTiers, "RIGHT", 5, 0)
-		orbQuests:SetPoint("LEFT", orbReals, "RIGHT", 5, 0)
+		orbReals:SetPoint("LEFT", orbBis, "RIGHT", gap, 0)
+		orbQuests:SetPoint("LEFT", orbReals, "RIGHT", gap, 0)
 		orbReals:Show()
 	else
 		orbReals:Hide()
-		orbQuests:SetPoint("LEFT", orbTiers, "RIGHT", 5, 0)
+		orbQuests:SetPoint("LEFT", orbBis, "RIGHT", gap, 0)
 	end
-	orbFav:SetPoint("LEFT", orbQuests, "RIGHT", 5, 0)
-	orbRuns:SetPoint("LEFT", orbFav, "RIGHT", 10, 0)
-	orbNinja:SetPoint("LEFT", orbRuns, "RIGHT", 5, 0)
-	orbReserve:SetPoint("LEFT", orbNinja, "RIGHT", 5, 0)
+	orbFav:SetPoint("LEFT", orbQuests, "RIGHT", gap, 0)
+	orbRuns:SetPoint("LEFT", orbFav, "RIGHT", gap + 5, 0)
+	orbNinja:SetPoint("LEFT", orbRuns, "RIGHT", gap, 0)
+	orbReserve:SetPoint("LEFT", orbNinja, "RIGHT", gap, 0)
 	g._tabs = {
-		all = orbAll, dungeon = orbDung, raid = orbRaid, tiers = orbTiers, reals = orbReals,
+		all = orbAll, dungeon = orbDung, raid = orbRaid, tiers = orbTiers, bis = orbBis, reals = orbReals,
 		quests = orbQuests, fav = orbFav, runs = orbRuns, ninja = orbNinja, reserve = orbReserve,
 	}
 
@@ -4075,6 +4083,8 @@ function H.buildDungeonGuide()
 
 	local backBtn = makeCamelotButton(banner, 98, 20, L("< Zindanlar", "< Dungeons"), function()
 		S.guideGalleryOpen = true
+		if S.lootFocus and S.lootFocus.from then S.guideFilter = S.lootFocus.from end -- back to the page the click was on
+		S.lootFocus = nil
 		UI.updateDungeonGuide()
 	end)
 	backBtn:SetPoint("TOPLEFT", banner, "TOPLEFT", 8, -7)
@@ -4308,6 +4318,7 @@ end
 
 function UI.openDungeonGuide(dungeonKey)
 	local g = W.dungeonGuide or H.buildDungeonGuide()
+	if S.lootFocus and not S.lootFocus.jump then S.lootFocus = nil end
 	local directOpen = false
 	local function clearSearchSilently()
 		if g._searchBox then
@@ -4364,9 +4375,31 @@ function UI.openDungeonGuide(dungeonKey)
 	if g.Raise then g:Raise() end
 end
 
+-- A dungeon's page straight at one drop: its boss's list (or the trash's), scrolled to the item, the row lit. Without the
+-- item in the book's data, or without an itemID, the boss's own row.
+function UI.openDungeonItem(dungeonKey, itemID, boss)
+	local loot = dungeonKey and Core.getDungeonLoot(dungeonKey)
+	local tab, at, named
+	for _, b in ipairs(loot and loot.bosses or {}) do
+		if b.n == boss then named = b.n end
+		for _, tup in ipairs(b.items or {}) do
+			if tup[1] == itemID and (not at or b.n == boss) then tab, at = "loot", b.n end
+		end
+	end
+	for _, tup in ipairs(not at and loot and loot.trash or {}) do
+		if tup[1] == itemID then tab = "trash" end
+	end
+	if not tab and named then tab, at, itemID = "loot", named, nil end
+	if tab then
+		S.guideTab, S.guideAutoTab = tab, false
+		S.lootFocus = { key = dungeonKey, itemID = itemID, boss = at, from = S.guideFilter, jump = true }
+	end
+	UI.openDungeonGuide(dungeonKey)
+end
+
 function UI.openDungeonGuideView(viewKey)
 	local g = W.dungeonGuide or H.buildDungeonGuide()
-	if viewKey == "ninja" or viewKey == "reserve" or viewKey == "runs" or viewKey == "tiers" or viewKey == "favItems" then
+	if viewKey == "ninja" or viewKey == "reserve" or viewKey == "runs" or viewKey == "tiers" or viewKey == "favItems" or viewKey == "bis" then
 		S.guideFilter = viewKey
 	elseif viewKey == "reals" and ns.isForever then
 		S.guideFilter = "reals"
@@ -4410,17 +4443,28 @@ function UI.updateDungeonGuide()
 	local hasNav = Core.hasNavigator()
 	setButtonText(g._entranceBtn, hasNav and L("Girişe 3D Ok", "Entrance Arrow") or L("Girişe Rota", "Entrance Pin"))
 	setButtonText(g._tourBtn, L("Sıradaki Adım (Tur)", "Next Step (Tour)"))
-	if g._backBtn then setButtonText(g._backBtn, L("< Zindanlar", "< Dungeons")) end
+	if g._backBtn then
+		local from = S.lootFocus and S.lootFocus.from
+		setButtonText(g._backBtn, from == "tiers" and L("< Tier Setleri", "< Tier Sets")
+			or from == "bis" and L("< En İyiler", "< Best Items")
+			or from == "favItems" and L("< Favoriler", "< Favourites")
+			or from == "reals" and L("< Real'lar", "< Reals")
+			or L("< Zindanlar", "< Dungeons"))
+	end
 	if g._doneChk and g._doneChk._label then g._doneChk._label:SetText(T(L("Tamamlananları göster", "Show completed"))) end
 	if g._rewChk and g._rewChk._label then g._rewChk._label:SetText(T(L("Ödülleri göster", "Show rewards"))) end
 
 	local all = Core.getDungeonBookList()
 	local flt = S.guideFilter or "all"
 	if flt == "reals" and not ns.isForever then flt = "dungeon"; S.guideFilter = flt end
+	local hasBis = ns.Bis ~= nil and ns.Bis.isAvailable() -- a /reload does not load a new file yet, only a restart of the game
+	if flt == "bis" and not hasBis then flt = "all"; S.guideFilter = flt end
+	g._tabs.bis:SetShown(hasBis)
 	H.styleGuideFilterOrb(g._tabs.all, flt == "all")
 	H.styleGuideFilterOrb(g._tabs.dungeon, flt == "dungeon")
 	H.styleGuideFilterOrb(g._tabs.raid, flt == "raid")
 	H.styleGuideFilterOrb(g._tabs.tiers, flt == "tiers")
+	H.styleGuideFilterOrb(g._tabs.bis, flt == "bis")
 	if g._tabs.reals then H.styleGuideFilterOrb(g._tabs.reals, flt == "reals") end
 	H.styleGuideFilterOrb(g._tabs.quests, flt == "quests")
 	H.styleGuideFilterOrb(g._tabs.fav, flt == "fav" or flt == "favItems")
@@ -4429,7 +4473,7 @@ function UI.updateDungeonGuide()
 	H.styleGuideFilterOrb(g._tabs.reserve, flt == "reserve")
 
 	local isExtra = (flt == "runs" or flt == "ninja" or flt == "reserve")
-	local isEndgame = (flt == "tiers" or flt == "reals" or flt == "favItems")
+	local isEndgame = (flt == "tiers" or flt == "reals" or flt == "favItems" or flt == "bis")
 	local isSpecialPane = isExtra or isEndgame
 	if g._extraPane then g._extraPane:SetShown(isExtra) end
 	if g._endgamePane then g._endgamePane:SetShown(isEndgame) end
@@ -4469,6 +4513,7 @@ function UI.updateDungeonGuide()
 				local fName
 				if flt == "reals" then fName = L("Undermine Real", "Undermine Reals")
 				elseif flt == "tiers" then fName = L("Tier Setleri", "Tier Sets")
+				elseif flt == "bis" then fName = L("En İyi Eşyalar (BiS)", "Best Items (BiS)")
 				else fName = L("Favori Eşyalar", "Favourite Items") end
 				g._filterLabel:SetText(T(fName .. " (" .. tostring(cnt or 0) .. ")"))
 			end
@@ -4651,12 +4696,10 @@ function UI.updateDungeonGuide()
 		local dSum = not d.lootOnly and Core.peekDungeonQuests(d) or nil
 		if dSum then
 			local dn, rm = dSum.completed or 0, #(dSum.quests or {})
-			if rm == 0 then b._right:SetText(T(L("Tamam", "Done"))); b._right:SetTextColor(0.42, 0.92, 0.48)
-			else b._right:SetText(dn > 0 and (dn .. "/" .. (dn + rm)) or ("(" .. rm .. ")")); b._right:SetTextColor(0.84, 0.80, 0.72) end
+			if rm == 0 then b._right:SetText("|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t")
+			else b._right:SetText(dn .. "/" .. (dn + rm)); b._right:SetTextColor(0.84, 0.80, 0.72) end
 		else
-			local bc = Core.getDungeonBossCount(d.key)
-			if bc > 0 then b._right:SetText(tostring(bc) .. "B"); b._right:SetTextColor(0.68, 0.74, 0.84)
-			else b._right:SetText("") end
+			b._right:SetText("") -- no quests here
 		end
 		b._hl:SetShown(b._picked)
 		b:ClearAllPoints()
@@ -4686,8 +4729,8 @@ function UI.updateDungeonGuide()
 			c._name:SetText(T(d.name))
 			if c._favBtn and c._favBtn._icon then c._favBtn._icon:SetAlpha(H.isDungeonFav(d.key) and 1.0 or 0.25) end
 			if c.SetBackdropBorderColor then
-				if c._highlight then c:SetBackdropBorderColor(0.95, 0.78, 0.28, 0.95)
-				else c:SetBackdropBorderColor(C_BRONZE2[1] * 1.5, C_BRONZE2[2] * 1.5, C_BRONZE2[3] * 1.5, 0.95) end
+				if c._highlight then H.meant(c, 0.95, 0.78, 0.28, 0.95)
+				else H.themed(c, c, C_BRONZE2[1] * 1.5, C_BRONZE2[2] * 1.5, C_BRONZE2[3] * 1.5, 0.95) end
 			end
 			local mm = matchMeta[d.key]
 			if gq ~= "" and mm and not mm.name then
@@ -4809,20 +4852,12 @@ function UI.updateDungeonGuide()
 	end
 	g._dMeta:SetText(T(table.concat(metaParts, "  |  ")))
 
-	local done, act, lock = sum and sum.completed or 0, sum and sum.active or 0, sum and sum.locked or 0
-	local outAvail, inAvail = 0, 0
+	local done, act = sum and sum.completed or 0, sum and sum.active or 0
 	local quests = sum and sum.quests or {}
-	for _, q in ipairs(quests) do
-		if q.status == "available" then
-			local gLoc = H.getListedGiver(q, selected)
-			if gLoc and gLoc.inside == true then inAvail = inAvail + 1 else outAvail = outAvail + 1 end
-		end
-	end
 	local total = done + #quests
 	if total > 0 then
 		H.paintNativeProgressBar(g._progBar, (done + act * 0.35) / total, done == total, insideMode,
-			string.format(L("%d/%d Tamam  |  %d Aktif  |  %d Dış NPC  |  %d Zindan İçi  |  %d Zincir",
-				"%d/%d Done  |  %d Active  |  %d Outdoor  |  %d Inside  |  %d Chain"), done, total, act, outAvail, inAvail, lock))
+			string.format(L("%d/%d görev tamam", "%d/%d quests done"), done, total))
 	elseif loot then
 		H.paintNativeProgressBar(g._progBar, 0, false, insideMode,
 			string.format(L("%d Boss  |  %d Boss Eşyası  |  %d Trash Eşyası", "%d Bosses  |  %d Boss Drops  |  %d Trash Drops"),
@@ -4885,8 +4920,29 @@ function UI.updateDungeonGuide()
 		if hasQuests then
 			H.addDungeonQuestRows(items, quests, selected, {
 				collapsed = S.guideCollapsed, showDone = showDone, doneQuests = sum and sum.doneQuests,
-				showRewards = showRew, insideMode = insideMode, wide = true, tracker = true,
+				showRewards = showRew, insideMode = insideMode, wide = true,
 			})
+			local problem = #items > 0 and Core.getQuestieProblem() or nil
+			if problem then
+				table.insert(items, 1, {
+					kind = "note", warn = true,
+					display = T(problem == "disabled"
+						and L("Questie kapalı: zincirlerin nereden başladığı eksik kalır. Eklenti listesinden aç, sonra /reload yaz.",
+							"Questie is switched off: where the chains start is missing here. Switch it on in the AddOns list, then type /reload.")
+						or L("Questie kurulu değil: zincirlerin nereden başladığı eksik kalır. Görmek için Questie eklentisini kur.",
+							"Questie is not installed: where the chains start is missing here. Install the Questie addon to see it.")),
+				})
+			end
+			local hiddenN, otherFac, myFac = Core.countHiddenFactionQuests(selected)
+			if #items > 0 and hiddenN > 0 then
+				items[#items + 1] = {
+					kind = "note",
+					display = T(ns.isTr()
+						and string.format("Bu zindanın %d %s görevi gizli: karakterin %s.", hiddenN, otherFac, myFac)
+						or string.format(hiddenN == 1 and "%d %s quest of this dungeon is hidden: your character is %s."
+							or "%d %s quests of this dungeon are hidden: your character is %s.", hiddenN, otherFac, myFac)),
+				}
+			end
 			for _, it in ipairs(items) do
 				it.tracked = true
 				it.fromGuide = true
@@ -4964,6 +5020,8 @@ function UI.updateDungeonGuide()
 
 		local filterByQ = (gq ~= "") and not (mm and mm.name)
 		local onlyMe = ns.db and ns.db.lootOnlyForMe == true
+		if S.lootFocus and S.lootFocus.key ~= selected.key then S.lootFocus = nil end
+		local focus, lit = S.lootFocus, false
 		if g._lootOnlyChk then
 			g._lootOnlyChk:SetChecked(onlyMe)
 			if g._lootOnlyChk._label then g._lootOnlyChk._label:SetText(T(L("Sadece benim için", "Only for me"))) end
@@ -4974,13 +5032,15 @@ function UI.updateDungeonGuide()
 				local bossHit = (not filterByQ) or (b.n and b.n:lower():find(gq, 1, true) ~= nil)
 				local matchedItems = {}
 				for _, tup in ipairs(b.items or {}) do
-					local okCls = (not onlyMe) or Core.isItemUsableByClass(tup[1], tup[4])
+					local okCls = (not onlyMe) or Core.isItemUsableByClass(tup[1], tup[4]) or (focus ~= nil and tup[1] == focus.itemID)
 					if okCls and (bossHit or (tup[5] and tup[5]:lower():find(gq, 1, true))) then
 						matchedItems[#matchedItems + 1] = tup
 					end
 				end
 				if #matchedItems > 0 then
 					local bKey = selected.key .. ":" .. (b.wing or "") .. ":" .. tostring(bIdx) .. ":" .. b.n
+					local focusHere = focus ~= nil and not lit and b.n == focus.boss
+					if focusHere and focus.jump then S.guideBossCollapsed[bKey] = nil end
 					local isClosed = (not filterByQ) and (S.guideBossCollapsed[bKey] == true)
 					local title = T(b.n)
 					if b.wing and activeWing == 0 then title = title .. "  |cff9ab4d4[" .. T(b.wing) .. "]|r" end
@@ -4991,14 +5051,16 @@ function UI.updateDungeonGuide()
 					items[#items + 1] = {
 						kind = "lootBoss", bossKey = bKey, bossName = b.n, bossKind = b.k or "boss",
 						bossLevel = b.lv, bossWing = b.wing, dropCount = #matchedItems, npcId = b.id, displayId = b.d,
-						collapsed = isClosed, display = title,
+						collapsed = isClosed, display = title, focused = focusHere and not focus.itemID,
 					}
 					if not isClosed then
 						local srcLabel = L("Kaynak: ", "Drops from: ") .. b.n .. (b.wing and (" (" .. b.wing .. ")") or "")
 						for _, tup in ipairs(matchedItems) do
+							local on = focusHere and tup[1] == focus.itemID
+							lit = lit or on
 							items[#items + 1] = {
-								kind = "lootItem", itemID = tup[1], tuple = tup, indent = 10, sourceText = srcLabel,
-								bossName = b.n, dungeonKey = selected.key, dungeonName = selected.name,
+								kind = "lootItem", itemID = tup[1], tuple = tup, indent = 14, sourceText = srcLabel,
+								bossName = b.n, dungeonKey = selected.key, dungeonName = selected.name, focused = on,
 							}
 						end
 					end
@@ -5009,11 +5071,12 @@ function UI.updateDungeonGuide()
 			local srcLabel = L("Kaynak: Zindan Trash Yaratıkları", "Drops from: Dungeon Trash Mobs")
 				.. ((wings and activeWing > 0) and (" (" .. wings[activeWing].name .. ")") or "")
 			for _, tup in ipairs(srcTrash or {}) do
-				local okCls = (not onlyMe) or Core.isItemUsableByClass(tup[1], tup[4])
+				local on = focus ~= nil and not focus.boss and tup[1] == focus.itemID
+				local okCls = (not onlyMe) or on or Core.isItemUsableByClass(tup[1], tup[4])
 				if okCls and ((not filterByQ) or (tup[5] and tup[5]:lower():find(gq, 1, true))) then
 					items[#items + 1] = {
-						kind = "lootItem", itemID = tup[1], tuple = tup, indent = 2, sourceText = srcLabel,
-						bossName = "", dungeonKey = selected.key, dungeonName = selected.name,
+						kind = "lootItem", itemID = tup[1], tuple = tup, indent = 14, sourceText = srcLabel,
+						bossName = "", dungeonKey = selected.key, dungeonName = selected.name, focused = on,
 					}
 				end
 			end
@@ -5031,6 +5094,10 @@ function UI.updateDungeonGuide()
 	end
 
 	g._child:SetHeight(math.max(24, ry + 8))
+	if S.lootFocus and S.lootFocus.jump and effTab ~= "quests" then
+		S.lootFocus.jump = nil
+		H.scrollToFocus(g, items, math.max(24, ry + 8))
+	end
 	g._syncBar()
 end
 

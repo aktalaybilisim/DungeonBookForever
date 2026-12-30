@@ -15,6 +15,7 @@ local function eq(a, b, msg)
 	if a ~= b then error("FAIL " .. tostring(msg) .. ": got=" .. tostring(a) .. " want=" .. tostring(b), 2) end
 end
 
+local chunks = {}
 local function makeEnv(opts)
 	opts = opts or {}
 	local isForever = opts.forever ~= false
@@ -120,9 +121,9 @@ local function makeEnv(opts)
 		function r:SetColorTexture() end -- Snap.lua's red lines, as the game's own (check.js forbids it elsewhere)
 		function r:SetHorizTile() end
 		function r:SetVertTile() end
-		function r:SetVertexColor() end
+		function r:SetVertexColor(cr, cg, cb, ca) self._vcolor = { cr, cg, cb, ca } end
 		function r:SetBlendMode() end
-		function r:SetDesaturated() end
+		function r:SetDesaturated(v) self._desat = v and true or false end
 		function r:AddMaskTexture() end
 		function r:SetFont(f, sz, fl) self._font, self._fontSize, self._fontFlags = f, sz, fl end
 		function r:GetFont() return self._font or "Fonts\\FRIZQT__.TTF", self._fontSize or 12, self._fontFlags or "" end
@@ -214,10 +215,14 @@ local function makeEnv(opts)
 		function f:StartMoving() self._onMouse = true end
 		function f:StopMovingOrSizing() self._onMouse = false end
 		function f:SetUserPlaced() end
-		function f:Raise() end
+		function f:Raise() -- (as in the game: over every other frame of its layer)
+			for _, o in ipairs(frames) do
+				if o ~= self and o._strata == self._strata and o._level >= self._level then self._level = o._level + 1 end
+			end
+		end
 		function f:SetBackdrop(b) self._backdrop = b end
 		function f:SetBackdropColor() end
-		function f:SetBackdropBorderColor() end
+		function f:SetBackdropBorderColor(cr, cg, cb, ca) self._bdColor = { cr, cg, cb, ca } end
 		function f:SetHitRectInsets() end
 		function f:SetEnabled(v) self._enabled = v and true or false end
 		function f:IsEnabled() return self._enabled end
@@ -332,7 +337,7 @@ local function makeEnv(opts)
 		"DungeonBookForeverDB", "DungeonBookForeverCharDB", "DungeonBookForeverAPI",
 		"DungeonBookForeverFrame", "DungeonBookForeverTracker", "DungeonBookForeverPicker",
 		"DungeonBookForeverQuestMenu", "DungeonBookForeverLootTooltip", "DungeonBookForeverTipPortrait",
-		"DungeonBookForeverMinimapButton", "DungeonBookForeverRunFrame", "DungeonBookForeverRunDrawer", "DungeonBookForeverExposeFrame",
+		"DungeonBookForeverMinimapButton", "DungeonBookForeverRunFrame", "DungeonBookForeverRunDrawer", "DungeonBookForeverExposeFrame", "DungeonBookForeverBossLoot",
 		"DungeonBookForeverRollMenu", "DungeonBookForeverLootMenu", "DungeonBookForeverMapPin", "DungeonBookForeverClassMenu", "DungeonBookForeverScanTooltip", "NavigatorForeverAPI", "QuestieLoader", "Questie", "TomTom",
 		"PortalForeverDB", "SummonForeverDB", "C_LFGList", "GetLFGMode", "C_CurrencyInfo", "GetItemCount",
 		"C_LootHistory", "C_CombatLog", "CombatLogGetCurrentEventInfo", "GetItemStats", "C_ChatInfo",
@@ -341,6 +346,9 @@ local function makeEnv(opts)
 		"SLASH_DUNGEONBOOKFOREVER1", "SLASH_DUNGEONBOOKFOREVER2", "SLASH_DUNGEONBOOKFOREVERD1", "SLASH_DUNGEONBOOKFOREVERZ1",
 		"SLASH_DUNGEON1", "SLASH_ZINDAN1", "EditModeManagerFrame", "EditModeSystemSettingsDialog", "EventRegistry",
 		"EditModeMagnetismManager", "ForeverSnapFrames", "IsMouseButtonDown", "C_EditMode",
+		"QuestMapFrame", "QuestMapFrame_OpenToQuestDetails", "QuestMapFrame_ShowQuestDetails", "ToggleWorldMap",
+		"QuestLogFrame", "ShowUIPanel", "SelectQuestLogEntry", "QuestLog_UpdateQuestDetails", "PWui",
+		"GetNumTalentTabs", "GetTalentTabInfo", "C_SpecializationInfo", "C_Traits", "C_ClassTalents",
 	}
 	for _, k in ipairs(resetKeys) do _G[k] = nil end
 
@@ -364,7 +372,28 @@ local function makeEnv(opts)
 		state.worldMapId = id
 	end
 	function _G.WorldMapFrame:GetMapID() return state.worldMapId end
+	_G.ToggleWorldMap = function()
+		if state.inCombat then error("ADDON_ACTION_BLOCKED: ToggleWorldMap") end
+		_G.WorldMapFrame:SetShown(not _G.WorldMapFrame:IsShown())
+		state.worldMapShown = _G.WorldMapFrame:IsShown()
+	end
+	_G.ShowUIPanel = function(f) f:Show() end
+	if isForever then
+		-- The game's quest page, on the world map
+		_G.QuestMapFrame_ShowQuestDetails = function(qid) state.gameQuestPage = qid end
+		_G.QuestMapFrame_OpenToQuestDetails = function(qid)
+			_G.WorldMapFrame:Show()
+			_G.QuestMapFrame_ShowQuestDetails(qid)
+		end
+	else
+		_G.QuestLogFrame = makeFrame("Frame", "QuestLogFrame")
+		_G.QuestLogFrame:Hide()
+	end
 
+	state.raidNotices = {}
+	_G.RaidWarningFrame = {}
+	_G.ChatTypeInfo = { RAID_WARNING = { r = 1, g = 0.3, b = 0 } }
+	_G.RaidNotice_AddMessage = function(_, text) state.raidNotices[#state.raidNotices + 1] = text end
 	_G.UISpecialFrames = {}
 	_G.tinsert = table.insert
 	_G.BackdropTemplateMixin = {}
@@ -591,12 +620,15 @@ local function makeEnv(opts)
 		SetUserWaypoint = function(pt) state.blizzWaypoints[#state.blizzWaypoints + 1] = pt end,
 		HasUserWaypoint = function() return #state.blizzWaypoints > 0 end,
 		ClearUserWaypoint = function() state.blizzWaypoints = {} end,
-		OpenWorldMap = function(mid)
+		-- Classic Era has none. The game's own code answers it, at once: it shows the map and switches it.
+		OpenWorldMap = isForever and function(mid)
 			if state.inCombat then error("ADDON_ACTION_BLOCKED: OpenWorldMap") end
+			state.gameRuns = (state.gameRuns or 0) + 1
 			state.worldMapShown = true
-			state.worldMapId = mid
 			_G.WorldMapFrame:Show()
-		end,
+			if mid then _G.WorldMapFrame:SetMapID(mid) end
+			state.gameRuns = state.gameRuns - 1
+		end or nil,
 	}
 	_G.C_SuperTrack = {
 		SetSuperTrackedUserWaypoint = function() end,
@@ -695,14 +727,25 @@ local function makeEnv(opts)
 			[4003] = { name = "BRD Chain Finale", questLevel = 56, startedBy = { { 9002 } }, finishedBy = { { 9002 } }, preQuestSingle = { 4002 }, objectivesText = { "Enter Blackrock Depths." } },
 			[3802] = { name = "Dark Iron Legacy", questLevel = 52, startedBy = { { 9003 } }, finishedBy = { { 9003 } }, objectivesText = { "Recover Ironfel." } },
 		}
+		if opts.oneChainName then quests[4002].name = quests[4003].name end -- as in Hidden Enemies
 		local npcs = {
 			[9001] = { name = "Commander Gor'shak", spawns = { [46] = { { 34.8, 85.3 } } }, friendlyToFaction = "H" },
 			[9002] = { name = "Warlord Goretooth", spawns = { [3] = { { 5.8, 47.5 } } }, friendlyToFaction = "H" },
 			[9003] = { name = "Franclorn Forgewright", spawns = { [46] = { { 29.0, 28.9 } } }, friendlyToFaction = "AH" },
 		}
+		if opts.lordaeronChains then -- two chains that begin outside the dungeon's own quests
+			quests[356] = { name = "Rear Guard Patrol", questLevel = 11, startedBy = { { 1495 } }, finishedBy = { { 1495 } } }
+			quests[99156] = { name = "Rear Guard Patrol", questLevel = 13, startedBy = { { 1495 } }, finishedBy = { { 1495 } }, preQuestSingle = { 356 } }
+			quests[447] = { name = "A Recipe For Death", questLevel = 12, startedBy = { { 1937 } }, finishedBy = { { 1937 } } }
+			quests[451] = { name = "A Recipe For Death", questLevel = 18, startedBy = { { 1937 } }, finishedBy = { { 1937 } }, preQuestSingle = { 447 } }
+			npcs[1495] = { name = "Deathguard Linnea", spawns = { [85] = { { 65.5, 60.2 } } }, friendlyToFaction = "H" }
+			npcs[1937] = { name = "Apothecary Renferrel", spawns = { [130] = { { 42.8, 40.9 } } }, friendlyToFaction = "H" }
+		end
+		local pointers = {}
+		for id in pairs(quests) do pointers[id] = true end
 		local QDB = {
 			DoableStates = DS,
-			QuestPointers = { [4001] = true, [4002] = true, [4003] = true, [3802] = true },
+			QuestPointers = pointers,
 			QueryQuestSingle = function(id, f) return quests[id] and quests[id][f] or nil end,
 			QueryNPCSingle = function(id, f) return npcs[id] and npcs[id][f] or nil end,
 			QueryObjectSingle = function() return nil end,
@@ -710,7 +753,8 @@ local function makeEnv(opts)
 			IsDoableVerbose = function(id)
 				if state.completedQuests[id] then return false, "", DS.COMPLETED end
 				if state.questLog[id] then return false, "", DS.QUEST_LOG end
-				if id == 4003 and not state.completedQuests[4002] then return false, "", DS.NO_PREQUESTSINGLE end
+				local pre = quests[id] and quests[id].preQuestSingle
+				if pre and not state.completedQuests[pre[1]] then return false, "", DS.NO_PREQUESTSINGLE end
 				return true, "", DS.AVAILABLE
 			end,
 		}
@@ -719,11 +763,11 @@ local function makeEnv(opts)
 				return { [1584] = { "Blackrock Depths", {}, 46, { { 46, 34.8, 85.3 } } } }
 			end,
 			GetUiMapIdByAreaId = function(_, aid)
-				local m = { [46] = 1428, [3] = 1418, [51] = 1427 }
+				local m = { [46] = 1428, [3] = 1418, [51] = 1427, [85] = 1420, [130] = 1421 }
 				return m[aid]
 			end,
 			GetAreaIdByUiMapId = function(_, mid)
-				local m = { [1428] = 46, [1418] = 3, [1427] = 51 }
+				local m = { [1428] = 46, [1418] = 3, [1427] = 51, [1420] = 85, [1421] = 130 }
 				return m[mid]
 			end,
 			GetDungeonLocation = function(_, aid)
@@ -779,9 +823,9 @@ local function makeEnv(opts)
 			getArrivedAt = function() return nil end,
 			showMap = function(m) state.worldMapId = m; return true end,
 			showMapAtQuest = function(m) state.worldMapId = m; return true end,
-			openQuestDetails = function(qid, mid, st)
-				navCalls.details[#navCalls.details + 1] = { qid = qid, mapID = mid, status = st }
-				return true
+			openQuestDetails = function(qid, mid, st, jump)
+				navCalls.details[#navCalls.details + 1] = { qid = qid, mapID = mid, status = st, jump = jump }
+				return not opts.navRefuses
 			end,
 			toggleQuestFocus = function(qid)
 				navCalls.focus[#navCalls.focus + 1] = qid
@@ -795,12 +839,13 @@ local function makeEnv(opts)
 
 	if opts.editGame then opts.editGame(state) end
 	if opts.db then _G.DungeonBookForeverDB = opts.db end
+	if opts.pwui then _G.PWui = opts.pwui end -- (OptionalDeps: PWui is there before our files load)
 	local ns = {}
 	for _, f in ipairs(FILES) do
 		-- without Edit Mode the library stops at its first line that needs it, as in the game
 		if opts.editGame or not f:find("^libs/") or f:find("namespaced") then
-			local fn = assert(loadfile(DIR .. "/" .. f))
-			fn(ADDON, ns)
+			chunks[f] = chunks[f] or assert(loadfile(DIR .. "/" .. f)) -- parsed once, run anew in every scenario
+			chunks[f](ADDON, ns)
 		end
 	end
 
@@ -1054,8 +1099,8 @@ do
 		if r:IsShown() and r._item and r._item.quest and r._item.quest.id == 4001 then activeRow = r; break end
 	end
 	ok(activeRow ~= nil, "Active BRD quest rendered")
-	ok(activeRow._right:GetText():find("[IN LOG]", 1, true) ~= nil, "Active quest displays distinct [IN LOG] status badge")
-	ok(activeRow._secAccent and activeRow._secAccent:IsShown(), "Active quest displays color-coded left status rail")
+	eq(activeRow._right:GetText(), "", "A quest in the log has no badge")
+	ok(not activeRow._secAccent:IsShown(), "... and no coloured rail")
 
 	-- Right-click opens DungeonBookForeverQuestMenu clamped inside book, with Classic Era Share & Abandon
 	activeRow:GetScript("OnClick")(activeRow, "RightButton")
@@ -1082,9 +1127,11 @@ do
 	local trk = _G.DungeonBookForeverTracker
 	ok(trk and trk:IsShown(), "Compact Tracker opens on Track on Screen")
 	eq(DungeonBookForeverCharDB.trackedDungeon, "blackrockdepths", "Tracked dungeon saved per character")
+	_G.DungeonBookForeverAPI.open("blackrockdepths") -- (the way to the entrance closed it)
 	trk._pickBtn:GetScript("OnClick")(trk._pickBtn)
 	local pk = _G.DungeonBookForeverPicker
 	ok(pk and pk:IsShown(), "Dungeon Picker opens from tracker title")
+	ok(g:IsShown() and pk._strata == g._strata and pk._level > g._level, "... in front of the open book")
 	env.fire("GLOBAL_MOUSE_DOWN")
 	ok(not pk:IsShown(), "Dungeon Picker closes on click outside")
 end
@@ -1279,7 +1326,24 @@ do
 	eq(RT.evaluateNinja(env.state.itemCache[5193][2], "WARRIOR", "need"), 0, "Cloak (INVTYPE_CLOAK) is NEVER falsely flagged")
 	eq(RT.evaluateNinja(env.state.itemCache[3019][2], "PALADIN", "need"), 0, "Hybrid Paladin needing Cloth Int/Spirit is NOT falsely flagged")
 	eq(RT.evaluateNinja(env.state.itemCache[3019][2], "WARRIOR", "need"), 1, "Warrior needing pure Int/Spirit Cloth flagged as Suspicious (level 1)")
-	eq(RT.evaluateNinja(env.state.itemCache[1482][2], "ROGUE", "need", nil, { { choice = "greed" } }), 1, "BoE Blue Need while another Greeds flagged as Suspicious")
+	-- Bind on Equip: a Need on what the class can use is fair; one on what it cannot use is not, unless the group agreed
+	local boeSword = env.state.itemCache[1482][2]
+	eq(RT.evaluateNinja(boeSword, "ROGUE", "need"), 0, "A Need on a usable BoE is not marked")
+	eq(RT.evaluateNinja(boeSword, "PRIEST", "need"), 2, "A Need on a BoE the class cannot use is a ninja")
+	ns.db.lootRuleBoe = "all_need"
+	eq(RT.evaluateNinja(boeSword, "PRIEST", "need"), 0, "... but not when everyone rolls Need on BoEs")
+	eq(RT.evaluateNinja(leatherLink, "MAGE", "need"), 2, "... and that rule is for BoEs only")
+	ns.db.lootRuleBoe = "all_greed"
+	eq(RT.evaluateNinja(boeSword, "ROGUE", "need"), 1, "With Greed on all BoEs, a Need is doubtful")
+	ns.db.lootRuleBoe = "equip_greed"
+
+	-- The alert: once for a player and an item, though the game told of that roll several times; never for a doubt
+	eq(#env.state.raidNotices, 1, "One alert on the screen")
+	ok(env.state.raidNotices[1]:find("SneakyMage", 1, true) and env.state.raidNotices[1]:find("Blackened Defias Armor", 1, true),
+		"... with the player and the item: " .. env.state.raidNotices[1])
+	eq(#env.state.sentChats, 0, "... and nothing is sent to anyone")
+	local n1, s1 = RT.countFlagged({ { ninjaLevel = 2 }, { ninjaLevel = 1 }, { ninjaLevel = 1 }, { ninjaLevel = 0 } })
+	ok(n1 == 1 and s1 == 2, "Ninjas and doubts are counted apart")
 
 	-- Forever Modern C_LootHistory drop sync
 	local axeLink = env.state.itemCache[5194][2]
@@ -1481,6 +1545,8 @@ do
 	SlashCmdList["DUNGEONBOOKFOREVER"]("rfc")
 	local gH = _G.DungeonBookForeverFrame
 	eq(gH._selectedKey, "ragefirechasm", "Horde Lv 11 /dbf rfc opens Ragefire Chasm")
+	-- The game's countdown before a battleground is on DIALOG too, at level 2: it lay over the title
+	ok(gH._strata == "DIALOG" and gH._level >= 20, "The book is in front of the game's countdown bar")
 	eq(gH._activeTab, "quests", "Ragefire Chasm opens on Quests tab without Questie")
 	ok(gH._sum ~= nil, "Ragefire Chasm summary computed standalone")
 	eq(#gH._sum.quests, 8, "All 8 Ragefire Chasm quests shown standalone (standalone + chained)")
@@ -1496,9 +1562,10 @@ do
 		end
 	end
 	ok(availRow ~= nil, "Found standalone RFC quest 'Testing an Enemy's Strength' (5723)")
-	ok(availRow._right:GetText():find("[PICK UP]", 1, true) ~= nil, "Available quest shows clear [PICK UP] status badge")
-	ok(availRow._secAccent and availRow._secAccent:IsShown(), "Available quest shows color-coded left status rail")
-	ok(chainRow ~= nil and chainRow._right:GetText():find("Chain", 1, true) ~= nil, "Locked chain quest shows Chain progress badge")
+	eq(availRow._right:GetText(), "", "An available quest has no badge")
+	ok(availRow._item.lines:find("- Rahauro, Thunder Bluff", 1, true) and not availRow._item.lines:find("\n", 1, true), "... only who gives it and where: " .. availRow._item.lines)
+	ok(chainRow ~= nil and chainRow._item.lines:find("First: ", 1, true), "A chain quest names the one before it")
+	ok(chainRow._fold:IsShown() and not availRow._fold:IsShown(), "... and only it has the plus sign")
 	availRow:GetScript("OnEnter")(availRow)
 	local tpH = _G.DungeonBookForeverTipPortrait
 	ok(tpH and tpH:IsShown() and tpH._model._creatureId == 11833, "Hover loads NPC 3D portrait standalone (Rahauro 11833)")
@@ -1569,6 +1636,7 @@ do
 	gH._trackBtn:GetScript("OnClick")(gH._trackBtn)
 	local trkH = _G.DungeonBookForeverTracker
 	ok(trkH and trkH:IsShown(), "Compact Tracker works 100% standalone without Questie")
+	ok(trkH._strata == "LOW" and trkH._level >= 100, "The tracker is over the small bars of its layer and under every window")
 
 	-- Completing pre-quest 5722 unlocks 5724 (Returning the Lost Satchel) from locked -> available (inside dungeon)
 	envH.state.completedQuests[5722] = true
@@ -2600,6 +2668,1160 @@ do
 	tracker:GetScript("OnDragStop")(tracker)
 	eq(env.ns.db.dungeonTrackerPoint and env.ns.db.dungeonTrackerPoint[1], "TOPLEFT", "Without Edit Mode the place is saved")
 	eq(next(env.ns.db.editPlaces), nil, "and no layout has one")
+end
+
+-- ============================================================================
+-- Scenario 16: The game's quest tracker reads what the map and the game's quest page keep. Whatever an addon's own call
+-- writes there is marked as the addon's, the tracker with it, and in combat the game stops the tracker ("Auras cannot be
+-- accessed when secret while tainted by ..."). So on WoW Forever nothing here may call these functions itself: the game's
+-- code does it, through C_Map.OpenWorldMap.
+do
+	print("Scenario 16: quests and the map without taint")
+	local function questEnv(o)
+		o.level, o.withQuestie, o.locale = 55, true, "enUS"
+		o.navLang = "en"
+		o.questLog = { [4001] = { idx = 7, title = "BRD Outdoor Quest", level = 55, pushable = true, complete = false } }
+		local env = makeEnv(o)
+		local direct = {}
+		for _, w in ipairs({
+			{ _G, "ToggleWorldMap" }, { _G, "QuestMapFrame_OpenToQuestDetails" }, { _G, "QuestMapFrame_ShowQuestDetails" },
+			{ _G.WorldMapFrame, "SetMapID" },
+		}) do
+			local owner, name = w[1], w[2]
+			local fn = owner[name]
+			if fn then
+				owner[name] = function(...)
+					if (env.state.gameRuns or 0) == 0 then direct[#direct + 1] = name end
+					return fn(...)
+				end
+			end
+		end
+		function env.clean(what)
+			env.flushTimers()
+			eq(table.concat(direct, ", "), "", what)
+			direct = {}
+		end
+		function env.forget() direct = {} end
+		-- The quest's right-click menu in the book: its entries by key
+		function env.questMenu()
+			_G.DungeonBookForeverAPI.open("blackrockdepths")
+			for _, r in ipairs(_G.DungeonBookForeverFrame._rightRows) do
+				if r:IsShown() and r._item and r._item.quest and r._item.quest.id == 4001 then
+					r:GetScript("OnClick")(r, "RightButton")
+					local byKey = {}
+					for _, b in ipairs(_G.DungeonBookForeverQuestMenu._rows) do
+						if b:IsShown() and b._key then byKey[b._key] = b end
+					end
+					return byKey
+				end
+			end
+			error("the active quest is not in the book")
+		end
+		return env
+	end
+	local map
+
+	-- WoW Forever alone: the quest's place on the map, with the pin
+	local env = questEnv({ forever = true })
+	map = _G.WorldMapFrame
+	local loc = env.ns.Core.resolveQuestPinLocation(4001, 1427, "active")
+	ok(loc and loc.mapID, "The place of the quest is known")
+	env.state.worldMapId = loc.mapID + 1
+	ok(env.ns.Core.openQuestOnMap(4001, 1427, "active"), "Alone: a quest in the log opens")
+	env.clean("... without the game's quest page, and the game opens the map, not the addon")
+	eq(env.state.gameQuestPage, nil, "... the game's quest page was not touched")
+	ok(map:IsShown() and map:GetMapID() == loc.mapID, "... the map is open at the quest's place")
+	eq(#env.state.blizzWaypoints, 1, "... with the game's pin")
+	local pin = _G.DungeonBookForeverMapPin
+	ok(pin and pin:IsShown() and pin._kind == "questActive", "... and our own")
+
+	map:Hide()
+	local menu = env.questMenu()
+	ok(menu.showMap and not menu.openLog, "Alone the quest menu has Show on Map, and no Quest Log entry that would do the same")
+	menu.showMap:GetScript("OnClick")(menu.showMap)
+	ok(map:IsShown() and map:GetMapID() == loc.mapID, "... which opens the map at the quest's place")
+	env.clean("... through the game")
+
+	ok(env.ns.Core.showMap(1456, true) and map:GetMapID() == 1456, "An open map switches")
+	env.clean("... through the game")
+	ok(env.ns.Core.openQuestDetails(4001) == false, "Without a details window of Questie there are no details to open")
+	env.clean("... and the game's quest page stays closed")
+
+	-- Should the game's call do nothing, the map opens and switches the old way
+	_G.C_Map.OpenWorldMap = function() end
+	map:Hide()
+	ok(env.ns.Core.showMap(1427, true) and map:IsShown() and map:GetMapID() == 1427, "The old way opens the map")
+	ok(env.ns.Core.showMap(1456, true) and map:GetMapID() == 1456, "... and switches it")
+	env.forget()
+
+	-- With Navigator Forever: its own page
+	env = questEnv({ forever = true, withNavigator = true })
+	menu = env.questMenu()
+	eq(menu.openLog._label:GetText(), "Show on Map & Details", "The entry says what it does")
+	menu.openLog:GetScript("OnClick")(menu.openLog)
+	local d = env.navCalls.details[1]
+	ok(d and d.qid == 4001 and d.status == "active" and d.jump == true, "With Navigator Forever its page opens the quest")
+	env.clean("... without the game's quest page")
+
+	-- Navigator Forever cannot open its page: the map
+	env = questEnv({ forever = true, withNavigator = true, navRefuses = true })
+	ok(env.ns.Core.openQuestOnMap(4001, 1427, "active") and _G.WorldMapFrame:IsShown(), "Navigator Forever says no: the map opens")
+	env.clean("... through the game")
+
+	-- Classic Era: the game's Quest Log, and the map the old way
+	env = questEnv({ forever = false })
+	menu = env.questMenu()
+	ok(menu.openLog, "Classic Era keeps Open in Quest Log")
+	menu.openLog:GetScript("OnClick")(menu.openLog)
+	ok(_G.QuestLogFrame:IsShown() and env.state.selectedLogIdx == 7, "... which opens the game's Quest Log at the quest")
+	ok(not _G.WorldMapFrame:IsShown(), "... and not the map")
+	ok(env.ns.Core.showMap(1427, true) and _G.WorldMapFrame:IsShown() and _G.WorldMapFrame:GetMapID() == 1427, "Classic Era opens the map")
+	ok(env.ns.Core.showMap(1456, true) and _G.WorldMapFrame:GetMapID() == 1456, "... and switches it")
+	env.state.inCombat = true
+	ok(env.ns.Core.showMap(1427, true) and _G.WorldMapFrame:GetMapID() == 1427, "... also in combat, when it is open")
+end
+
+-- ============================================================================
+-- Scenario 17: A chain whose quests all have one name (Hidden Enemies): the next one says that the step before it is in the
+-- player's log, and which step that is
+do
+	print("Scenario 17: a chain with one name")
+	local function chainRows(log, locale)
+		local env = makeEnv({ forever = true, level = 55, withQuestie = true, oneChainName = true, questLog = log, locale = locale })
+		_G.DungeonBookForeverAPI.open("blackrockdepths")
+		local finale
+		for _, r in ipairs(_G.DungeonBookForeverFrame._rightRows) do
+			local it = r:IsShown() and r._item
+			if it and it.kind == "quest" and it.quest.id == 4003 and not it.stepFor then finale = it end
+		end
+		ok(finale and finale.lines, "The last quest of the chain is in the book")
+		return finale.lines
+	end
+	local inLog = { [4002] = { idx = 3, title = "BRD Chain Finale", level = 54, complete = false } }
+	local lines = chainRows(inLog)
+	ok(lines:find("In your log: ", 1, true) and lines:find("BRD Chain Finale (1/2)", 1, true), "The step in the log says so, with its number: " .. lines)
+	lines = chainRows(inLog, "trTR")
+	ok(lines:find("nde: ", 1, true) and not lines:find("In your log", 1, true), "... in Turkish too: " .. lines)
+	lines = chainRows({})
+	ok(lines:find("First: |rBRD Chain Finale (1/2)", 1, true) and not lines:find("In your log", 1, true), "A step not taken yet is not called in the log: " .. lines)
+end
+
+-- ============================================================================
+-- Scenario 18: Ninja marks saved by 0.2.0, a doubt alone, and the alert switched off
+do
+	print("Scenario 18: ninja rolls, doubts and the alert")
+	local env = makeEnv({
+		forever = true, level = 19, withQuestie = false, playerName = "IronTank", playerClass = "WARRIOR", locale = "enUS",
+		party = { { name = "OtherWar", classFile = "WARRIOR", guid = "Player-1-00000002", isPlayer = true },
+			{ name = "SneakyMage", classFile = "MAGE", guid = "Player-1-00000003", isPlayer = true } },
+	})
+	local ns = env.ns
+	local RT = ns.RunTracker
+	env.state.itemCache[3019] = { "Noble's Robe", "|cff1eff00|Hitem:3019|h[Noble's Robe]|h|r", 2, 18, 13, "Armor", "Cloth", 1, "INVTYPE_CHEST", 132670, 900, 4, 1, 2 }
+	env.state.itemCache[1482] = { "Shadowfang", "|cff0070dd|Hitem:1482|h[Shadowfang]|h|r", 3, 24, 19, "Weapon", "One-Handed Swords", 1, "INVTYPE_WEAPONMAINHAND", 135327, 4100, 2, 7, 2 }
+	env.state.itemCache[10399] = { "Blackened Defias Armor", "|cff0070dd|Hitem:10399|h[Blackened Defias Armor]|h|r", 3, 24, 19, "Armor", "Leather", 1, "INVTYPE_CHEST", 132641, 2800, 4, 2, 1 }
+	env.state.itemStats[3019] = { ITEM_MOD_INTELLECT_SHORT = 6 }
+	local function old(id)
+		return { itemID = id, itemLink = env.state.itemCache[id][2], itemName = env.state.itemCache[id][1], ninjaLevel = 1, ninjaPlayer = "OtherWar",
+			ninjaReason = "Rolled Need on BoE item", rolls = { { name = "OtherWar", normName = "otherwar", classFile = "WARRIOR", choice = "need", ninjaLevel = 1 } } }
+	end
+	local saved = { id = "old", dungeonName = "Ragefire Chasm", ninjaCount = 2, rolls = { old(1482), old(3019) } }
+	ns.charDb.runHistory = { saved }
+	RT.init()
+	eq(saved.ninjaCount, 0, "A run of 0.2.0 has no ninja any more")
+	eq(saved.suspectCount, 1, "... and one doubt: the caster's robe")
+	eq(saved.rolls[1].ninjaLevel, 0, "... the sword a warrior can use is clean")
+	ns.UI.openDungeonGuideView("runs")
+	local found
+	for _, fr in ipairs(env.frames) do
+		local t = fr._sub and fr._sub.GetText and fr._sub:GetText()
+		if type(t) == "string" and t:find("1 suspect", 1, true) then found = t end
+	end
+	ok(found and not found:find("Ninja", 1, true), "The history says 1 suspect, and no ninja")
+
+	env.state.inInstance, env.state.instType, env.state.instName, env.state.instId = true, "party", "Deadmines", 36
+	env.fire("PLAYER_ENTERING_WORLD"); env.flushTimers()
+	local hud = _G.DungeonBookForeverRunFrame
+	local robe, armor = env.state.itemCache[3019][2], env.state.itemCache[10399][2]
+	env.fire("CHAT_MSG_LOOT", "|HlootHistory:5|h[Loot]|h: OtherWar has selected Need for: " .. robe)
+	env.flushTimers()
+	eq(hud._microNinja._label:GetText(), "Suspect (1)", "The run window calls a doubt a doubt")
+	eq(#env.state.raidNotices, 0, "... and there is no alert for it")
+
+	ns.UI.openDungeonGuideView("ninja")
+	local cb
+	for _, fr in ipairs(env.frames) do cb = fr._alertCb or cb end
+	ok(cb and cb:GetChecked(), "The alert is on at first")
+	cb:SetChecked(false); cb:GetScript("OnClick")(cb)
+	env.fire("CHAT_MSG_LOOT", "|HlootHistory:6|h[Loot]|h: SneakyMage has selected Need for: " .. armor)
+	eq(#env.state.raidNotices, 0, "Switched off: no alert")
+	eq(RT.getActiveRun().ninjaCount, 1, "... though the roll is marked")
+	cb:SetChecked(true); cb:GetScript("OnClick")(cb)
+	env.advance(400)
+	env.fire("CHAT_MSG_LOOT", "|HlootHistory:6|h[Loot]|h: Need Roll - 62 for " .. armor .. " by SneakyMage")
+	eq(#env.state.raidNotices, 0, "An old roll gives no late alert")
+end
+
+-- ============================================================================
+-- Scenario 19: A chain is one row that says where it starts, the nearest chain first; and the book says how many
+-- quests of the other faction it leaves out
+do
+	print("Scenario 19: chain starts and hidden faction quests")
+	local function bookRows(o)
+		o.forever, o.lordaeronChains = true, true
+		local env = makeEnv(o)
+		if o.map then env.state.playerMap = o.map end
+		_G.DungeonBookForeverAPI.open("ruinsoflordaeron")
+		local rows = {}
+		for _, r in ipairs(_G.DungeonBookForeverFrame._rightRows) do
+			if r:IsShown() and r._item then rows[#rows + 1] = r end
+		end
+		return rows, env
+	end
+	local function pick(rows, kind)
+		local out = {}
+		for i, r in ipairs(rows) do if r._item.kind == kind then out[#out + 1] = { r = r, it = r._item, at = i } end end
+		return out
+	end
+	local rows, env = bookRows({ level = 22, faction = "Horde", locale = "enUS", withQuestie = true, map = 1421 })
+	local function chains(rows)
+		local out = {}
+		for _, q in ipairs(pick(rows, "quest")) do if q.it.foldCount and q.it.lines:find("Start here", 1, true) then out[#out + 1] = q end end
+		return out
+	end
+	local starts = chains(rows)
+	eq(#starts, 2, "Two chains say where they start")
+	local told = 0
+	for _, q in ipairs(pick(rows, "quest")) do if (q.it.lines or ""):find("First: |rUnending Torment", 1, true) then told = told + 1 end end
+	eq(told, 4, "The other four follow a quest of this very list: only the one before is named")
+	ok(starts[1].it.lines:find("Start here: |rA Recipe For Death", 1, true), "In Silverpine the chain of Silverpine is first: " .. starts[1].it.lines)
+	ok(starts[1].it.lines:find("- Apothecary Renferrel, ", 1, true) and starts[1].it.lines:find("42.8", 1, true), "... with the person and the place")
+	ok(starts[1].it.lines:find("~", 1, true), "... and how far")
+	for _, q in ipairs(pick(rows, "quest")) do
+		ok(not q.it.stepFor, "The quests of a chain are folded away")
+		ok(not (q.it.lines or ""):find("[", 1, true) and not (q.it.lines or ""):find("|||", 1, true), "No brackets and bars under a quest")
+	end
+	for _, sec in ipairs(pick(rows, "dungeonSection")) do
+		ok(sec.r._barTitle:IsShown() and sec.r._bar[1]:IsShown(), "A header is the bar of the game's Quest Log")
+	end
+	do -- each line under a quest is a text of its own, and a row used for less lines hides the rest
+		local r = starts[1].r
+		ok(r._lines[1]:IsShown() and r._lines[2]:IsShown(), "Two lines, two texts")
+		ok(not r._lines[1]:GetText():find("\n", 1, true) and r._lines[2]:GetText():find("^%- "), "... each with its dash")
+		env.ns.UI.H.hideLogArt(r)
+		ok(not r._lines[1]:IsShown() and not r._lines[2]:IsShown(), "A reused row starts without them")
+		env.ns.UI.H.paintQuestLines(r, starts[1].it.lines, 300)
+	end
+	-- The plus sign shows the quests of the chain, a second click hides them
+	local n = 0
+	starts[1].r._fold:GetScript("OnEnter")(starts[1].r._fold)
+	starts[1].r._fold:GetScript("OnClick")(starts[1].r._fold)
+	for _, r in ipairs(_G.DungeonBookForeverFrame._rightRows) do
+		if r:IsShown() and r._item and r._item.stepForId == starts[1].it.quest.id then
+			n = n + 1
+			r:GetScript("OnEnter")(r); r:GetScript("OnLeave")(r)
+		end
+	end
+	eq(n, #starts[1].it.quest.steps, "The plus sign shows every quest that comes before")
+	starts[1].r._fold:GetScript("OnClick")(starts[1].r._fold)
+	n = 0
+	for _, r in ipairs(_G.DungeonBookForeverFrame._rightRows) do
+		if r:IsShown() and r._item and r._item.stepForId then n = n + 1 end
+	end
+	eq(n, 0, "... and hides them again")
+	-- The loot rows are the same buttons: nothing of the log stays on them
+	local gb = _G.DungeonBookForeverFrame
+	gb._modeTabs.loot:GetScript("OnClick")(gb._modeTabs.loot)
+	for _, r in ipairs(gb._rightRows) do
+		if r:IsShown() then ok(not r._barTitle:IsShown() and not r._fold:IsShown() and not r._markBase:IsShown(), "A loot row is clean") end
+	end
+	gb._modeTabs.quests:GetScript("OnClick")(gb._modeTabs.quests)
+	for _, b in ipairs(gb._leftRows) do
+		local txt = b:IsShown() and b._right:GetText() or ""
+		ok(txt == "" or txt:find("^%d+/%d+$") or txt:find("ReadyCheck", 1, true), "The list of dungeons counts in one way: " .. txt)
+	end
+	local notes = pick(rows, "note")
+	eq(#notes, 1, "One line about the other faction")
+	eq(notes[1].at, #rows, "... at the end")
+	ok(notes[1].it.display:find("5 Alliance quests", 1, true), "It counts them: " .. notes[1].it.display)
+	for _, s in ipairs({ starts[1], notes[1] }) do
+		s.r:GetScript("OnEnter")(s.r); s.r:GetScript("OnLeave")(s.r)
+		s.r:GetScript("OnClick")(s.r, "RightButton")
+	end
+	local before = #env.state.blizzWaypoints
+	starts[1].r:GetScript("OnClick")(starts[1].r, "LeftButton")
+	local pin = env.state.blizzWaypoints[#env.state.blizzWaypoints]
+	eq(#env.state.blizzWaypoints, before + 1, "A click on the chain sets the way")
+	eq(pin.uiMapID or pin.mapID, 1421, "... to whoever gives the first quest")
+
+	rows = bookRows({ level = 22, faction = "Horde", locale = "enUS", withQuestie = true, map = 1420 })
+	ok(chains(rows)[1].it.lines:find("Rear Guard Patrol", 1, true), "In Tirisfal the chain of Tirisfal is first")
+	rows = bookRows({ level = 22, faction = "Horde", locale = "enUS", withQuestie = true, map = 1454 })
+	ok(chains(rows)[1].it.lines:find("other continent", 1, true), "From Orgrimmar both are on the other continent")
+	rows = bookRows({ level = 22, faction = "Horde", locale = "enUS", withQuestie = false })
+	ok(rows[1]._item.warn and rows[1]._item.display:find("Questie is not installed", 1, true), "... and the first line says why: " .. tostring(rows[1]._item.display))
+	local oldAddOns = _G.C_AddOns
+	_G.C_AddOns = { GetAddOnInfo = function(n) return n, n, "", false, "DISABLED" end }
+	rows = bookRows({ level = 22, faction = "Horde", locale = "trTR", withQuestie = false })
+	ok(rows[1]._item.warn and rows[1]._item.display:find("Questie kapal", 1, true), "Installed but switched off: it says so: " .. tostring(rows[1]._item.display))
+	_G.C_AddOns = oldAddOns
+	rows = bookRows({ level = 22, faction = "Horde", locale = "enUS", withQuestie = true })
+	for _, n in ipairs(pick(rows, "note")) do ok(not n.it.warn, "With Questie there is no warning") end
+
+	rows = bookRows({ level = 22, faction = "Alliance", locale = "trTR" })
+	notes = pick(rows, "note")
+	notes = { notes[#notes] }
+	ok(notes[1] and notes[1].it.display:find("10 Horde", 1, true), "An Alliance character: 10 Horde quests, in Turkish")
+
+	-- The order: nearest first, but a chain stays under the dungeon quest it needs
+	rows, env = bookRows({ level = 22, faction = "Horde", locale = "enUS" }) -- the game answers for the newest env only
+	local H = env.ns.UI.H
+	do
+		local function chain(id, stepId, nx, steps)
+			local st = { id = stepId, name = "s" .. stepId, status = "available", giver = { mapID = env.state.playerMap, nx = nx, ny = 0.5 }, steps = {} }
+			return { id = id, name = "q" .. id, status = "locked", steps = steps or { st }, firstActionStep = st }
+		end
+		local far, near = chain(1, 11, 0.95), chain(2, 12, 0.70)
+		local after = chain(3, 13, 0.41); after.steps = { far, after.firstActionStep }
+		local out = H.sortChainsByStart({ far, near, after }, { mapID = env.state.playerMap })
+		eq(out[1].id .. "," .. out[2].id .. "," .. out[3].id, "1,3,2", "A needed quest goes above the chain that needs it")
+		out = H.sortChainsByStart({ far, near }, { mapID = env.state.playerMap })
+		eq(out[1].id, 2, "The nearest chain is first")
+	end
+end
+
+-- Scenario 20: Bosses without an encounter of their own: the one beside another boss, and the deaths the game tells of
+do
+	print("Scenario 20: bosses without an encounter")
+	local env = makeEnv({ forever = true, level = 60, withQuestie = false, locale = "enUS" })
+	local RT = env.ns.RunTracker
+	local function enter(name, id)
+		env.state.inInstance, env.state.instType, env.state.instName, env.state.instId = true, "party", name, id
+		env.fire("PLAYER_ENTERING_WORLD", false, false)
+		env.flushTimers()
+		return RT.getActiveRun()
+	end
+	local function boss(run, npcId)
+		for _, b in ipairs(run.bosses) do if b.npcId == npcId then return b end end
+		error("no boss " .. npcId)
+	end
+	local run = enter("Dire Maul", 429)
+	env.fire("ENCOUNTER_END", 2792, "Pusillin", 1, 5, 1)
+	ok(not boss(run, 14349).killed, "Pusillin says nothing about Pimgib")
+	env.fire("ENCOUNTER_END", 345, "Lethtendris", 1, 5, 0)
+	ok(not boss(run, 14349).killed, "A wipe on Lethtendris kills neither")
+	env.fire("ENCOUNTER_END", 345, "Lethtendris", 1, 5, 1)
+	ok(boss(run, 14327).killed and boss(run, 14349).killed, "Pimgib counts with Lethtendris")
+	eq(run.killedCount, 3, "... 3 bosses in all")
+
+	boss(run, 14349).killed, boss(run, 14349).killedAt = false, nil -- as an older version saved it
+	env.state.inInstance, env.state.instType = false, "none"
+	env.fire("PLAYER_ENTERING_WORLD", false, false)
+	run = enter("Dire Maul", 429)
+	ok(boss(run, 14349).killed, "A run saved without Pimgib is mended on the way back in")
+	eq(run.killedCount, 3, "... and counted")
+
+	run = enter("Blackrock Depths", 230)
+	local n = run.killedCount
+	env.fire("UNIT_LOOT", "Creature-0-1-230-1-9042-00001", false)
+	eq(run.killedCount, n, "A corpse without loot is not asked")
+	env.fire("UNIT_DIED", "Creature-0-1-230-1-9042-00001")
+	ok(boss(run, 9042).killed, "UNIT_DIED marks a boss without an encounter (Verek)")
+	env.fire("UNIT_LOOT", "Creature-0-1-230-1-9476-00001", true)
+	ok(boss(run, 9476).killed, "UNIT_LOOT does so too (Watchman Doomgrip)")
+end
+
+-- ============================================================================
+-- Scenario 21: The loot of a boss clicked on Navigator Forever's dungeon map, in a window of its own beside the mark
+do
+	print("Scenario 21: boss loot beside the map")
+	local env = makeEnv({ forever = true, level = 20, withQuestie = false, locale = "enUS" })
+	local ns, api = env.ns, _G.DungeonBookForeverAPI
+	local Core, RunUI = ns.Core, ns.RunUI
+	local function data(key, npcId)
+		for _, b in ipairs(Core.getDungeonLoot(key).bosses) do if b.id == npcId then return b end end
+		error("no boss " .. npcId)
+	end
+	local function newPin(left, top)
+		local pin = _G.CreateFrame("Frame", nil, _G.WorldMapFrame)
+		pin:SetSize(33, 33)
+		pin._left, pin._top = left, top
+		return pin
+	end
+	local function shownRows(f)
+		local out = {}
+		for _, r in ipairs(f._rows) do if r:IsShown() then out[#out + 1] = r end end
+		return out
+	end
+	local function click(r, btn) r:GetScript("OnClick")(r, btn or "LeftButton") end
+	local RHAHK = { encounterId = 2741, npcId = 644, name = "Rhahk'Zor" }
+	local pin = newPin(400, 700)
+
+	-- Found by encounter, by NPC and by name; nothing here has a run
+	eq(ns.RunTracker.getActiveRun(), nil, "There is no run")
+	api.hideBossLoot() -- (nothing to close yet)
+	_G.GameTooltip:SetOwner(pin); _G.GameTooltip:Show()
+	eq(api.showBossLoot(36, { { encounterId = 2741 } }, pin), true, "By the encounter ID")
+	local f = _G.DungeonBookForeverBossLoot
+	ok(f and f:IsShown(), "... the window is open")
+	eq(f._parent, _G.UIParent, "... on UIParent")
+	eq(f._strata, "DIALOG", "... above the map (MEDIUM) and its border (HIGH)")
+	eq(f._head._name:GetText(), "Rhahk'Zor", "... with the boss's name")
+	eq(f._head._sub:GetText(), "Level 19 · 3 items", "... his level and how much he drops")
+	eq(f._head._bossPic._ico._portraitDisplayId, 14403, "... and his face")
+	eq(#shownRows(f), #data("deadmines", 644).items, "... and one row for each item")
+	ok(not _G.GameTooltip:IsShown(), "The mark's own tooltip does not lie over it")
+	local special = false
+	for _, n in ipairs(_G.UISpecialFrames) do special = special or n == "DungeonBookForeverBossLoot" end
+	ok(special, "Esc closes it")
+	f._close:GetScript("OnClick")(f._close)
+	ok(not f:IsShown(), "The close button closes it")
+
+	eq(api.showBossLoot(36, { { encounterId = 0, npcId = 642 } }, pin), true, "By the NPC ID")
+	eq(f._head._name:GetText(), "Sneed's Shredder", "... of a boss without an encounter")
+	eq(api.showBossLoot(36, { { name = "rhahk zor" } }, pin), true, "By the letters of the name")
+	ok(f:IsShown() and f._head._name:GetText() == "Rhahk'Zor", "... and an open window goes over to the other boss")
+	eq(api.showBossLoot(109, { { encounterId = 3584, npcId = 5709, name = "Shade of Eranikus" } }, pin), true,
+		"An encounter the data does not have: the NPC finds him")
+	eq(api.showBossLoot(209, { { encounterId = 598, name = "Nekrum Gutchewer" },
+		{ encounterId = 599, name = "Shadowpriest Sezz'ziz" } }, pin), true, "Nekrum and Sezz'ziz at one mark")
+	eq(#shownRows(f), #data("zulfarrak", 7796).items + #data("zulfarrak", 7275).items,
+		"... with what the data has under both their names, too")
+
+	-- The same boss again closes it
+	eq(api.showBossLoot(36, { RHAHK }, pin), true, "Another dungeon's boss")
+	eq(api.showBossLoot(36, { RHAHK }, pin), true, "A second click on the same boss is handled")
+	ok(not f:IsShown(), "... and closes the window")
+	api.showBossLoot(36, { RHAHK }, pin)
+	ok(f:IsShown(), "A third one opens it")
+	api.hideBossLoot()
+	ok(not f:IsShown(), "hideBossLoot closes it")
+
+	-- Hidden with everything else (Alt+Z), it comes back as it was
+	api.showBossLoot(36, { RHAHK }, pin)
+	f:GetScript("OnHide")(f)
+	api.showBossLoot(36, { RHAHK }, pin)
+	ok(not f:IsShown(), "After Alt+Z a second click still closes it")
+
+	-- No loot for him: Navigator Forever opens the Book instead
+	eq(api.showBossLoot(36, { { encounterId = 9999, npcId = 1, name = "Nobody" } }, pin), false, "An unknown boss")
+	eq(api.showBossLoot(36, { {} }, pin), false, "A boss with nothing to go by")
+	eq(api.showBossLoot(36, {}, pin), false, "No boss")
+	eq(api.showBossLoot(36, nil, pin), false, "No list")
+	eq(api.showBossLoot(99999, { RHAHK }, pin), false, "An unknown dungeon")
+	eq(api.showBossLoot(nil, { RHAHK }, pin), false, "No dungeon")
+	ok(not f:IsShown(), "... and no window")
+	api.showBossLoot(36, { RHAHK }, pin)
+	eq(api.showBossLoot(36, { { name = "Nobody" } }, pin), false, "An unknown boss while the window is open")
+	ok(not f:IsShown(), "... does not leave another boss's loot there")
+
+	-- Two bosses in one place, and one of them named twice
+	local two = { { encounterId = 0, name = "Sneed's Shredder" }, { encounterId = 2742, name = "Sneed" }, { npcId = 643 } }
+	eq(api.showBossLoot(36, two, pin), true, "Two bosses in one place")
+	eq(f._head._name:GetText(), "The Deadmines", "... the title is the dungeon")
+	eq(f._head._sub:GetText(), "2 bosses in one place", "... and says how many")
+	eq(f._heads[1]._name:GetText() .. "/" .. f._heads[2]._name:GetText(), "Sneed's Shredder/Sneed", "... each has a heading")
+	ok(f._heads[1]:IsShown() and f._heads[2]:IsShown() and not f._heads[3], "... and only one")
+	local rows, first = shownRows(f), #data("deadmines", 642).items
+	eq(#rows, first + #data("deadmines", 643).items, "... with the items of both")
+	eq(rows[first]._item.bossName .. "/" .. rows[first + 1]._item.bossName, "Sneed's Shredder/Sneed", "... each under its boss")
+	ok(-f._heads[2]._points[1][5] > -rows[first]._points[1][5] and -f._heads[2]._points[1][5] < -rows[first + 1]._points[1][5],
+		"... the second heading between them")
+	eq(api.showBossLoot(36, { RHAHK }, pin), true, "Back to one boss")
+	ok(not f._heads[1]:IsShown() and #shownRows(f) == 3, "... without the headings")
+
+	-- A list longer than the window: a bar and the wheel
+	eq(api.showBossLoot(230, { { name = "Ring of Law" } }, pin), true, "Ring of Law, 31 items")
+	ok(f._child:GetHeight() > f._scroll:GetHeight() and f._bar:IsShown(), "... has a scroll bar")
+	ok(f:GetHeight() < 420, "... and the window stays small: " .. f:GetHeight())
+	f:GetScript("OnMouseWheel")(f, -1)
+	ok(f._scroll:GetVerticalScroll() > 0, "The wheel over the window turns the list")
+	api.hideBossLoot()
+	api.showBossLoot(230, { { name = "Ring of Law" } }, pin)
+	eq(f._scroll:GetVerticalScroll(), 0, "Opened again it starts at the top")
+	api.showBossLoot(36, { RHAHK }, pin)
+	ok(not f._bar:IsShown(), "... and a short list has no bar")
+
+	-- The place: beside the mark, on the side with room, whole on the screen
+	local function place()
+		local p = f._points[1]
+		eq(#f._points .. p[1] .. p[3], "1TOPLEFTBOTTOMLEFT", "One point, the top left corner")
+		eq(p[2], _G.UIParent, "... on the screen, not on the mark")
+		return p[4], p[5]
+	end
+	local function openAt(where) api.hideBossLoot(); api.showBossLoot(36, { RHAHK }, where); return place() end
+	local x, y = openAt(newPin(400, 700))
+	eq(x, 443, "Right of the mark"); eq(y, 708, "... at its height")
+	x = openAt(newPin(1800, 700))
+	eq(x, 1800 - 10 - f:GetWidth(), "At the right edge: left of it")
+	x, y = openAt(newPin(400, 60))
+	eq(y, f:GetHeight() + 12, "Low on the screen: moved up")
+	x, y = openAt(newPin(400, 1079))
+	eq(y, 1068, "At the top: moved down")
+	local half = newPin(800, 1400)
+	half.GetEffectiveScale = function() return 0.5 end
+	x, y = openAt(half)
+	eq(x, 426.5, "A mark on a scaled map: beside it"); eq(y, 708, "... and at its height")
+	local secret = newPin(400, 700)
+	secret.GetLeft = function() return "SECRET" end
+	_G.issecretvalue = function(v) return v == "SECRET" end
+	x, y = openAt(secret)
+	eq(x, 262, "A secret place in a fight: beside the mouse"); eq(y, 520, "... and at its height")
+	_G.issecretvalue = nil
+	x, y = openAt(nil)
+	eq(x, 262, "No mark at all: beside the mouse too")
+
+	-- Dragged by the title it stays there, also for the next boss; closed, it goes back to the mark
+	f._head:GetScript("OnDragStart")(f._head)
+	ok(f._onMouse, "The title drags the window")
+	f._left, f._top = 50, 600
+	f._head:GetScript("OnDragStop")(f._head)
+	ok(not f._onMouse, "... until the button is let go")
+	api.showBossLoot(36, { { npcId = 639 } }, pin)
+	x, y = place()
+	eq(f._head._name:GetText(), "Edwin VanCleef", "The next boss")
+	ok(x == 50 and y == 600, "... opens where the player put the window")
+	eq((openAt(pin)), 443, "Closed and opened again: beside the mark")
+
+	-- The rows do what they do in the run window
+	local ITEM = 872 -- Rockslicer
+	local link = "|cff1eff00|Hitem:872|h[Rockslicer]|h|r"
+	local function itemRow()
+		for _, r in ipairs(shownRows(f)) do if r._item.itemID == ITEM then return r end end
+		error("no Rockslicer")
+	end
+	eq(env.state.requestedItems[ITEM], 1, "An item the client does not know was asked for once")
+	local redraws, real = 0, RunUI.updateBossPopup
+	RunUI.updateBossPopup = function() redraws = redraws + 1; return real() end
+	env.flushTimers()
+	redraws = 0
+	env.state.itemCache[ITEM] = { "Rockslicer Live", link, 2, 21, 16, "", "", 1, "INVTYPE_2HWEAPON", 132400 }
+	env.fire("GET_ITEM_INFO_RECEIVED", ITEM, true)
+	env.fire("GET_ITEM_INFO_RECEIVED", ITEM, true)
+	env.fire("GET_ITEM_INFO_RECEIVED", 5187, true)
+	env.flushTimers()
+	eq(redraws, 1, "The names that came are drawn once")
+	local row = itemRow()
+	ok(row._name:GetText():find("Rockslicer Live", 1, true) and row._ico:GetTexture() == 132400, "... with name and icon")
+	api.hideBossLoot()
+	env.fire("GET_ITEM_INFO_RECEIVED", 5187, true)
+	env.flushTimers()
+	eq(redraws, 1, "A closed window is not drawn")
+	RunUI.updateBossPopup = real
+
+	api.showBossLoot(36, { RHAHK }, pin)
+	row = itemRow()
+	ok(not (_G.DungeonBookForeverFrame and _G.DungeonBookForeverFrame:IsShown()) and not RunUI.isRunHudShown(), "Neither the Book nor the run window is open")
+	row:GetScript("OnEnter")(row)
+	local tip = _G.DungeonBookForeverLootTooltip
+	ok(tip and tip:IsShown() and tip._itemID == ITEM and tip:GetOwner() == row, "The mouse on a row shows the item")
+	_G.ShoppingTooltip1:Show()
+	ok(not _G.ShoppingTooltip1:IsShown(), "... without the game's comparison")
+	env.state.shift = true
+	click(row)
+	ok(_G.ShoppingTooltip1:IsShown(), "Shift + click compares")
+	click(row)
+	ok(not _G.ShoppingTooltip1:IsShown(), "... and once more does not")
+	env.state.chatOpen = true
+	click(row)
+	eq(env.state.insertedLinks[#env.state.insertedLinks], link, "Shift + click with the chat open links the item")
+	env.state.shift, env.state.chatOpen = false, false
+	env.state.ctrl = true
+	click(row)
+	eq(env.state.dressUpLinks[#env.state.dressUpLinks], link, "Ctrl + click tries it on")
+	env.state.ctrl = false
+	row:GetScript("OnLeave")(row)
+	ok(not tip:IsShown() and f:IsShown(), "The mouse leaves: the tooltip goes, the window stays")
+
+	click(row, "RightButton")
+	local menu = _G.DungeonBookForeverLootMenu
+	ok(menu and menu:IsShown(), "Right-click opens the loot menu")
+	ok(menu._rows[1]._label:GetText():find("Rhahk'Zor", 1, true), "... for this boss")
+	for _, b in ipairs(menu._rows) do if b:IsShown() and b._key == "reserve" then click(b) break end end
+	local rec = ns.charDb.reserves[ITEM]
+	eq(rec and rec.dungeonKey, "deadmines", "Reserve keeps the dungeon")
+	ok(itemRow()._name:GetText():find("[HR]", 1, true), "... and the row shows it at once")
+	click(itemRow(), "RightButton")
+	row:GetScript("OnEnter")(row)
+	api.hideBossLoot()
+	ok(not menu:IsShown() and not tip:IsShown(), "The window takes its menu and its tooltip along")
+
+	-- A long name takes a second line, and the rows under it make room
+	api.showBossLoot(36, { RHAHK }, pin)
+	rows = shownRows(f)
+	eq(rows[2]._points[1][5], -22, "A name of one line")
+	rows[1]._name.GetStringHeight = function() return 28 end
+	RunUI.updateBossPopup()
+	eq(rows[1]:GetHeight(), 36, "A name of two lines has a higher row")
+	eq(rows[2]._points[1][5], -36, "... and the next one starts under it")
+
+	-- Another language, and a fight
+	Core.setLanguage("tr", true)
+	eq(f._head._sub:GetText(), "Seviye 19 · 3 esya", "The open window follows the language")
+	api.hideBossLoot()
+	env.state.inCombat = true
+	eq(api.showBossLoot(36, two, pin), true, "It opens in combat")
+	eq(f._head._sub:GetText(), "Ayni yerde 2 boss", "... in Turkish")
+	api.hideBossLoot()
+	env.state.inCombat = false
+
+	-- In a run: the run window and the window beside the map know the same bosses
+	env.state.inInstance, env.state.instType, env.state.instName, env.state.instId = true, "party", "Deadmines", 36
+	env.fire("PLAYER_ENTERING_WORLD", false, false)
+	env.flushTimers()
+	local hud = _G.DungeonBookForeverRunFrame
+	local b1 = ns.RunTracker.getActiveRun().bosses[1]
+	eq(b1.npcId, 644, "The run's first boss")
+	eq(api.showBossLoot(36, { b1 }, pin), true, "A boss of the run")
+	hud._avatars[1]:GetScript("OnClick")(hud._avatars[1], "LeftButton")
+	eq(hud._bossLootRows[2]._item.itemID, shownRows(f)[2]._item.itemID, "Both windows list the same items")
+	eq(hud._bossLootRows[2]:GetHeight(), 22, "... the run window in rows of one height")
+	ok(f:IsShown(), "... and each stays open")
+
+	-- Classic Era
+	env = makeEnv({ forever = false, level = 60, withQuestie = false, locale = "enUS" })
+	api = _G.DungeonBookForeverAPI
+	pin = newPin(400, 700)
+	eq(api.showBossLoot(329, { { encounterId = 484, npcId = 10440, name = "Baron Rivendare" } }, pin), true, "Classic Era")
+	f = _G.DungeonBookForeverBossLoot
+	eq(#shownRows(f), 24, "... both lists of Baron Rivendare in one")
+	eq(api.showBossLoot(249, { { encounterId = 1084, name = "Onyxia" } }, pin), true, "Onyxia has her loot on Classic Era")
+	eq(#shownRows(f), 21, "... with the class helms she drops there")
+	eq(api.showBossLoot(289, { { encounterId = 2801, name = "Darkmaster Gandling" } }, pin), true, "... and so has Scholomance")
+	local lists = {}
+	for _, b in ipairs(env.ns.Core.getDungeonLoot("stratholme").bosses) do if b.id == 10440 then lists[#lists + 1] = #b.items end end
+	eq(table.concat(lists, "+"), "15+9", "... and the data stays as it was")
+	ok(f._bar and f._bar:IsShown(), "... with a scroll bar here too")
+	eq(api.showBossLoot(2999, { { name = "Crest of Lordaeron" } }, pin), false, "A dungeon of WoW Forever is not there")
+end
+
+-- ============================================================================
+-- Scenario 22: PWui Forever's theme (optional). Our bronze follows it, a colour with a meaning does not, and without
+-- PWui nothing changes.
+do
+	print("Scenario 22: PWui Forever's theme")
+	-- A fake PWui: theme = nil is off, a number is a grey theme that bright; off[area] = the player unticked that area
+	local function fakePWui(theme)
+		local P = { theme = theme, off = {}, art = {}, listeners = {} }
+		local function on(area) return P.theme ~= nil and not P.off[area] end
+		function P.Tint(area)
+			if not on(area) then return false, false, 1, 1, 1 end
+			return true, true, P.theme, P.theme, P.theme
+		end
+		function P.Color(area, r, g, b)
+			if not on(area) then return r, g, b end
+			return P.theme, P.theme, P.theme
+		end
+		function P.Dark(tex, area) P.art[tex] = area end
+		function P.OnChange(fn) P.listeners[#P.listeners + 1] = fn; fn() end
+		function P.change(v)
+			P.theme = v
+			for _, fn in ipairs(P.listeners) do fn() end
+		end
+		return P
+	end
+	local function colour(c, r, g, b, msg)
+		ok(c and math.abs(c[1] - r) < 0.001 and math.abs(c[2] - g) < 0.001 and math.abs(c[3] - b) < 0.001,
+			msg .. ": got " .. (c and (c[1] .. " " .. c[2] .. " " .. c[3]) or "nothing"))
+	end
+	-- How many pieces of an atlas PWui was handed, by area
+	local function handed(P, atlas, area)
+		local n = 0
+		for tex, a in pairs(P.art) do if tex._atlas == atlas and a == area then n = n + 1 end end
+		return n
+	end
+	local function openAll(env)
+		SlashCmdList["DUNGEONBOOKFOREVER"]("")
+		local g = _G.DungeonBookForeverFrame
+		_G.DungeonBookForeverAPI.openTracker("deadmines")
+		env.state.inInstance, env.state.instType, env.state.instName, env.state.instId = true, "party", "Deadmines", 36
+		env.fire("PLAYER_ENTERING_WORLD", false, false)
+		env.flushTimers()
+		local card
+		for _, c in ipairs(g._cards) do if c:IsShown() and not c._highlight then card = c; break end end
+		ok(card, "A card without a highlight")
+		return g, card, _G.DungeonBookForeverRunFrame
+	end
+	local CARD = { 0.75, 0.57, 0.315 } -- the card's own bronze
+
+	-- PWui with a theme on
+	local P = fakePWui(0.3)
+	local env = makeEnv({ forever = true, level = 60, locale = "enUS", pwui = P, playerClass = "MAGE" })
+	local g, card, hud = openAll(env)
+	ok(#P.listeners == 1, "We ask to be told about theme changes once")
+	ok(handed(P, "heavybronze-frame-basic", "windows") >= 1, "The book's heavy border follows the theme")
+	ok(handed(P, "heavybronze-horz-cornerbracket-TL", "windows") >= 1, "... and its rivets")
+	ok(handed(P, "QuestLog-frame-devider", "windows") >= 1, "... and its dividers")
+	ok(handed(P, "heavybronze-frame-basic", "bars") >= 1, "The tracker's border is one of the bars")
+	ok(handed(P, "QuestLog-frame-devider", "bars") >= 1, "... so are the dividers of what is pinned to the screen")
+	ok(handed(P, "ui-castingbar-frame", "bars") >= 1, "... and the tracker's progress bar")
+	colour(card._bdColor, 0.3, 0.3, 0.3, "A card's border")
+	eq(card._bdColor[4], 0.95, "... with its own alpha")
+	colour(hud._bdColor, 0.3, 0.3, 0.3, "The run window's border")
+	colour(hud._drawer._bdColor, 0.3, 0.3, 0.3, "... and its drawer's")
+	colour(g._tabs.all._border._vcolor, 0.3, 0.3, 0.3, "The ring of an orb that is not picked")
+	eq(g._tabs.all._border._desat, true, "... greyed like the game's art")
+	colour(g._tabs.dungeon._border._vcolor, 1.0, 0.88, 0.38, "The picked orb stays gold")
+
+	card:GetScript("OnEnter")(card)
+	colour(card._bdColor, 1.0, 0.82, 0.28, "The card under the mouse is gold")
+	P.change(0.6)
+	colour(card._bdColor, 1.0, 0.82, 0.28, "... also when the theme changes")
+	colour(g._tabs.all._border._vcolor, 0.6, 0.6, 0.6, "The other bronze takes the new theme at once")
+	colour(hud._bdColor, 0.6, 0.6, 0.6, "... on the screen too")
+	card:GetScript("OnLeave")(card)
+	colour(card._bdColor, 0.6, 0.6, 0.6, "... and the card when the mouse leaves it")
+
+	-- Quality colours are left as they are
+	SlashCmdList["DUNGEONBOOKFOREVER"]("tiers")
+	local ep = g._endgamePane
+	local tier
+	for _, tc in ipairs(ep._tierCards) do if tc:IsShown() then tier = tc; break end end
+	ok(tier and tier._bdColor, "A tier card")
+	local q = tier._bdColor
+	P.change(0.2)
+	ok(tier._bdColor == q, "A theme change does not paint over an item's quality")
+	SlashCmdList["DUNGEONBOOKFOREVER"]("reals")
+	local vendor
+	for _, c in ipairs(ep._vendorCards) do if c:IsShown() then vendor = c; break end end
+	ok(vendor and vendor._bdColor, "A vendor card")
+	q = vendor._bdColor
+	P.change(0.4)
+	ok(vendor._bdColor == q, "... nor over a vendor card's")
+
+	-- The player's areas, then no theme
+	P.off.bars = true
+	P.change(0.4)
+	colour(hud._bdColor, 0.46, 0.40, 0.30, "Bars unticked: the run window keeps its bronze")
+	colour(g._tabs.all._border._vcolor, 0.4, 0.4, 0.4, "... the book does not")
+	P.change(nil)
+	colour(card._bdColor, CARD[1], CARD[2], CARD[3], "Theme off: the card's bronze is back")
+	colour(g._tabs.all._border._vcolor, 0.76, 0.72, 0.64, "... and the orb's ring")
+	eq(g._tabs.all._border._desat, false, "... in colour")
+
+	-- Classic Era has the plain backdrop and the rock under it
+	P = fakePWui(0.3)
+	makeEnv({ forever = false, level = 60, locale = "enUS", pwui = P })
+	SlashCmdList["DUNGEONBOOKFOREVER"]("")
+	g = _G.DungeonBookForeverFrame
+	colour(g._bdColor, 0.3, 0.3, 0.3, "Classic Era's window border")
+	colour(g._solidBack._vcolor, 0.3, 0.3, 0.3, "... and its ground")
+	eq(g._solidBack._desat, true, "... greyed")
+	P.change(nil)
+	colour(g._bdColor, 0.82, 0.64, 0.36, "... both back with the theme off")
+	colour(g._solidBack._vcolor, 0.30, 0.27, 0.24, "... the ground in its own colour")
+
+	-- Without PWui, and with a PWui that fails, everything is as before
+	local function broken() error("broken") end
+	for _, case in ipairs({ { nil, "without PWui" }, { { Tint = broken, Color = broken, Dark = broken, OnChange = broken }, "with a broken PWui" } }) do
+		env = makeEnv({ forever = true, level = 60, locale = "enUS", pwui = case[1], playerClass = "MAGE" })
+		g, card, hud = openAll(env)
+		colour(card._bdColor, CARD[1], CARD[2], CARD[3], "A card's border " .. case[2])
+		colour(hud._bdColor, 0.46, 0.40, 0.30, "The run window's " .. case[2])
+		colour(g._tabs.all._border._vcolor, 0.76, 0.72, 0.64, "An orb's ring " .. case[2])
+		ok(not g._tabs.all._border._desat, "... not greyed " .. case[2])
+	end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Scenario 23: the best items (BiS) of a class and spec: the page, the marks on the loot rows, the tooltip's lines
+do
+	print("Scenario 23: best items (BiS)")
+	local function shownRows()
+		local out = {}
+		for _, r in ipairs(_G.DungeonBookForeverFrame._endgamePane._bisRows) do
+			if r:IsShown() then out[#out + 1] = r end
+		end
+		return out
+	end
+	-- Every item on the page: the best of each line and the small pictures after it
+	local function shownItems()
+		local out = {}
+		for _, r in ipairs(shownRows()) do
+			out[#out + 1] = r
+			for _, b in ipairs(r._next) do
+				if b:IsShown() then out[#out + 1] = b end
+			end
+		end
+		return out
+	end
+	local function rowOf(id)
+		for _, b in ipairs(shownItems()) do
+			if b._tipInfo.itemID == id then return b end
+		end
+	end
+	local function click(b, btn) b:GetScript("OnClick")(b, btn or "LeftButton") end
+	local function range(key)
+		for _, t in ipairs(_G.DungeonBookForeverFrame._endgamePane._bisSub._rangeTabs) do
+			if t._range == key then return t end
+		end
+	end
+	local function spec(key)
+		for _, t in ipairs(_G.DungeonBookForeverFrame._endgamePane._bisBar._specTabs) do
+			if t:IsShown() and t._specKey == key then return t end
+		end
+	end
+	local function kindOf(ns, id) return (ns.Bis.sourceOf(ns.Bis.getItem(id)) or {}).kind end
+	local LIONHEART, CAPE = 12640, 13340
+
+	-- The data of both clients: every spec has every slot it needs, every item a name, every dungeon a page in the book
+	for _, forever in ipairs({ true, false }) do
+		local env = makeEnv({ forever = forever, level = 60, locale = "enUS" })
+		local ns, Bis = env.ns, env.ns.Bis
+		ok(Bis.isAvailable(), "BiS data is there")
+		local loot = ns.Core.getLootTable()
+		for _, cf in ipairs(ns.CLASS_ORDER) do
+			local specs = Bis.getSpecs(cf)
+			ok(#specs >= 1 and #specs <= 4, cf .. " has 1 to 4 specs (the page has four places)")
+			for _, sp in ipairs(specs) do
+				for _, slot in ipairs(Bis.SLOTS) do
+					local name = cf .. " " .. sp.key .. " " .. slot.key
+					if slot.key ~= "2H" and slot.key ~= "MH" and slot.key ~= "OH" and slot.key ~= "RANGED" then
+						ok(sp.slots[slot.key], name .. " has a list")
+					end
+					for id in (sp.slots[slot.key] or ""):gmatch("%d+") do
+						local item = Bis.getItem(tonumber(id))
+						ok(item and item.name and item.name ~= "" and item.lvl >= 1 and item.lvl <= 60, name .. ": item " .. id)
+						for _, src in ipairs({ item.src or {}, item.srcH or {} }) do
+							if src.kind == "d" or src.kind == "t" then ok(loot[src.place], name .. ": no page for " .. tostring(src.place)) end
+						end
+					end
+				end
+				ok(sp.slots["2H"] or sp.slots.MH, cf .. " " .. sp.key .. " has a weapon")
+			end
+		end
+	end
+
+	-- A level 60 Horde warrior on WoW Forever
+	local env = makeEnv({ forever = true, level = 60, locale = "enUS", playerClass = "WARRIOR", faction = "Horde", ownedItems = { [LIONHEART] = 1 } })
+	local ns, Bis = env.ns, env.ns.Bis
+	SlashCmdList["DUNGEONBOOKFOREVER"]("bis")
+	local g = _G.DungeonBookForeverFrame
+	local ep = g._endgamePane
+	ok(g:IsShown() and ep:IsShown() and ep._bisBar:IsShown() and ep._bisSub:IsShown(), "/dbf bis opens the page")
+	ok(g._tabs.bis._active and not g._tabs.tiers._active, "... with its own button lit")
+	ok(not range("level"):IsShown() and range("pre"):IsShown() and range("pre")._active, "Level 60 starts at \"before raids\", without the levelling list")
+	ok(spec("arms") and spec("fury") and spec("prot"), "The warrior's three specs")
+	eq(Bis.getSpecKey("WARRIOR"), "arms", "No talents to read: the first spec")
+	click(spec("fury"))
+	eq(Bis.getSpecKey("WARRIOR"), "fury", "The chosen spec")
+	eq(_G.DungeonBookForeverCharDB.bisSpec.WARRIOR, "fury", "... is kept for this character")
+	ok(g._filterLabel:GetText():find("(Fury)", 1, true), "... and named in the page's title")
+
+	local helm = shownRows()[1]
+	eq(helm._tipInfo.itemID, LIONHEART, "WoWSims' own pick comes first, large on the slot's line")
+	eq(helm._slot:GetText(), "Head", "... which names the slot")
+	ok(helm._name:GetText():find("[Set]", 1, true) and helm._pic._badge:GetText():find("OK", 1, true), "... marked as the set's, and as owned")
+	ok(helm._sub:GetText():find("Crafted: ", 1, true), "... with where it comes from")
+	ok(helm._next[1]:IsShown() and helm._next[1]._pic._badge:GetText():find("2", 1, true), "The next best one beside it, with its place")
+	eq(#shownRows(), 17, "One line for every slot, two for rings and for trinkets (fury fights with two weapons: no two-hand line)")
+	local rings = {}
+	for _, r in ipairs(shownRows()) do if r._slot:GetText():find("^Finger") then rings[#rings + 1] = r end end
+	ok(#rings == 2 and rings[1]._tipInfo.itemID ~= rings[2]._tipInfo.itemID, "Two different rings")
+	eq(rings[1]._next[1]._tipInfo.itemID, rings[2]._next[1]._tipInfo.itemID, "... with the same third choice")
+	local cape = rowOf(CAPE)
+	ok(cape and cape._tipInfo.sourceText:find("Baron Rivendare — Stratholme", 1, true), "A drop names its boss and dungeon")
+	ok(not ep._bisSub._est:GetText():find("Estimated", 1, true), "WoWSims' own order is no estimate")
+	for _, r in ipairs(shownItems()) do
+		local item = Bis.getItem(r._tipInfo.itemID)
+		ok(item.side ~= "A", "Nothing only the Alliance can get: " .. item.name)
+	end
+	local alt = helm._next[1]
+	alt:GetScript("OnEnter")(alt)
+	ok(_G.DungeonBookForeverLootTooltip:IsShown(), "The small pictures have the item's tooltip too")
+	alt:GetScript("OnLeave")(alt)
+
+	-- Only what drops in dungeons
+	ep._bisSub._dungeonChk:SetChecked(true)
+	click(ep._bisSub._dungeonChk)
+	ok(#shownRows() > 12, "Dungeon drops for most slots")
+	for _, r in ipairs(shownItems()) do
+		local kind = kindOf(ns, r._tipInfo.itemID)
+		ok(kind == "d" or kind == "t", "Only dungeon drops are left")
+	end
+	ok(not rowOf(LIONHEART), "... no crafted helmet")
+	ep._bisSub._dungeonChk:SetChecked(false)
+	click(ep._bisSub._dungeonChk)
+
+	-- Before raids there is no raid item, unless WoWSims itself wears it there; the raid list has them
+	local function raidItems()
+		local n = 0
+		for _, slot in ipairs(Bis.SLOTS) do
+			for _, e in ipairs(Bis.getSlotItems(Bis.getSpec("WARRIOR", "fury"), slot.key, Bis.getRange())) do
+				if e.item.raid and not e.pick then n = n + 1 end
+			end
+		end
+		return n
+	end
+	eq(raidItems(), 0, "No raid items before raids")
+	click(range("raid"))
+	eq(Bis.getRange(), "raid", "The raid list")
+	ok(raidItems() > 0, "... has raid items")
+	click(range("pre"))
+
+	-- Search, and one class at a time in the class menu
+	g._searchBox:SetText("rivendare")
+	if g._searchBox:GetScript("OnTextChanged") then g._searchBox:GetScript("OnTextChanged")(g._searchBox, true) end
+	env.flushTimers()
+	ok(rowOf(CAPE) and not rowOf(LIONHEART), "The search finds a boss's items")
+	g._searchBox:SetText("")
+	if g._searchBox:GetScript("OnTextChanged") then g._searchBox:GetScript("OnTextChanged")(g._searchBox, true) end
+	env.flushTimers()
+	ns.EndgameUI.setSelectedClass("ALL")
+	ns.UI.updateDungeonGuide()
+	ok(spec("fury"), "\"All Classes\" chosen on another page means the player's own class here")
+	click(ep._bisBar._classBtn)
+	local menu = _G.DungeonBookForeverClassMenu
+	ok(menu:IsShown() and not menu._rows[1]:IsShown(), "The class menu has no \"All Classes\" here")
+	for _, b in ipairs(menu._rows) do if b._classKey == "MAGE" then click(b); break end end
+	ok(spec("frost") and not spec("fury") and not menu:IsShown(), "Another class")
+	ok(ep._bisSub._est:GetText():find("Estimated", 1, true) and ep._bisNote:GetText():find("our own estimate", 1, true), "A spec without WoWSims' values says so")
+	ok(ep._bisNote:GetText():find("github.com/wowsims", 1, true), "The page names its source")
+	ns.EndgameUI.setSelectedClass(nil)
+	SlashCmdList["DUNGEONBOOKFOREVER"]("tiers")
+	ok(not ep._bisBar:IsShown() and not ep._bisSub:IsShown() and not ep._bisNote:IsShown() and not ep._bisHeads[1]:IsShown() and #shownRows() == 0, "Nothing of the page is left on another one")
+	click(ep._tiersBar._classBtn)
+	ok(menu._rows[1]:IsShown(), "The tier page's menu still has \"All Classes\"")
+	ns.EndgameUI.closeClassMenu()
+
+	-- A click on a drop opens its dungeon at the bosses' loot, where the item wears the mark
+	SlashCmdList["DUNGEONBOOKFOREVER"]("bis")
+	click(rowOf(CAPE))
+	eq(g._selectedKey, "stratholme", "A click opens the dungeon")
+	eq(g._activeTab, "loot", "... at its loot")
+	local lootRow
+	for _, r in ipairs(g._rightRows) do
+		if r:IsShown() and r._item and r._item.itemID == CAPE then lootRow = r end
+	end
+	local mark = Bis.rowTag(CAPE)
+	ok(mark and mark:find("BiS", 1, true), "The cape is one of the best three")
+	ok(lootRow and lootRow._name:GetText():find(mark, 1, true) == 1, "Its loot row starts with the mark")
+	ns.UI.H.showLootItemTip(lootRow, lootRow._item, false)
+	local tip, found = _G.DungeonBookForeverLootTooltip, false
+	for _, line in ipairs(tip._lines or {}) do
+		local text = type(line) == "table" and (line.text or line[1]) or line
+		if tostring(text):find("BiS, Fury: Before raids #", 1, true) then found = true end
+	end
+	ok(found, "The tooltip says for which spec and list, and at which place")
+	eq(#Bis.tipLines(2589), 0, "Linen cloth is nobody's best")
+	eq(Bis.rowTag(2589), nil, "... and has no mark")
+
+	-- The marks can be switched off
+	SlashCmdList["DUNGEONBOOKFOREVER"]("bis")
+	ep._bisBar._markChk:SetChecked(false)
+	click(ep._bisBar._markChk)
+	eq(ns.db.bisMarks, false, "Marks off")
+	eq(Bis.rowTag(CAPE), nil, "... no mark on the rows")
+	eq(#Bis.tipLines(CAPE), 0, "... and no line in the tooltip")
+
+	-- The talents choose the spec until the player does; a choice that agrees with them is not kept
+	local points = { 5, 0, 46 }
+	_G.GetNumTalentTabs = function() return 3 end
+	_G.GetTalentTabInfo = function(i) return i, "Tree", "", 1, points[i] end
+	env.advance(10)
+	_G.DungeonBookForeverCharDB.bisSpec = {}
+	eq(Bis.getSpecKey("WARRIOR"), "prot", "Points in the third tree: Protection")
+	Bis.setSpecKey("WARRIOR", "prot")
+	eq(_G.DungeonBookForeverCharDB.bisSpec.WARRIOR, nil, "Choosing it again saves nothing")
+	points = { 0, 51, 0 }
+	env.advance(10)
+	eq(Bis.getSpecKey("WARRIOR"), "fury", "... so a respec is followed")
+	_G.GetTalentTabInfo = function(i) return "Tree", 1, points[i] end
+	points = { 31, 20, 0 }
+	env.advance(10)
+	eq(Bis.getSpecKey("WARRIOR"), "arms", "The older form of the same call")
+	_G.GetTalentTabInfo = function() error("gone") end
+	_G.C_SpecializationInfo = { GetSpecialization = function() return 2 end }
+	env.advance(10)
+	eq(Bis.getSpecKey("WARRIOR"), "fury", "Without it, the game's own spec")
+	_G.C_SpecializationInfo = nil
+	_G.C_ClassTalents = { GetActiveConfigID = function() return 7 end }
+	_G.C_Traits = {
+		GetConfigInfo = function() return { treeIDs = { 70 } } end,
+		GetGroupDisplayInfoByTreeID = function() return { { groupID = 3, orderIndex = 3 }, { groupID = 1, orderIndex = 1 }, { groupID = 2, orderIndex = 2 } } end,
+		GetTreeNodes = function() return { 11, 12, 13 } end,
+		GetNodeInfo = function(_, n) return { activeRank = n == 13 and 5 or 1, groupIDs = { n - 10 } } end,
+	}
+	env.advance(10)
+	eq(Bis.getSpecKey("WARRIOR"), "prot", "... or the talent tree's groups")
+
+	for _, case in ipairs({ { true, "melee" }, { false, "ranged" } }) do
+		env = makeEnv({ forever = case[1], level = 60, locale = "enUS", playerClass = "HUNTER" })
+		points = { 0, 10, 41 }
+		_G.GetNumTalentTabs = function() return 3 end
+		_G.GetTalentTabInfo = function(i) return i, "Tree", "", 1, points[i] end
+		env.advance(10)
+		eq(env.ns.Bis.getSpecKey("HUNTER"), case[2], "Survival is a melee spec where the client's list has one")
+	end
+
+	-- A level 25 Alliance rogue, in Turkish
+	env = makeEnv({ forever = true, level = 25, locale = "trTR", playerClass = "ROGUE", faction = "Alliance" })
+	ns, Bis = env.ns, env.ns.Bis
+	SlashCmdList["DUNGEONBOOKFOREVER"]("bis")
+	ok(range("level"):IsShown() and range("level")._active, "While levelling the page starts at the player's level")
+	ok(range("level")._label:GetText():find("(25)", 1, true), "... and names it")
+	local rows = shownRows()
+	ok(#rows > 13 and #shownItems() > 25, "Items for nearly every slot")
+	for _, r in ipairs(shownItems()) do
+		local item = Bis.getItem(r._tipInfo.itemID)
+		ok(item.lvl <= 25 and not item.raid and item.side ~= "H", "Usable now: " .. item.name)
+	end
+	ok(_G.DungeonBookForeverFrame._endgamePane._bisSub._est:GetText():find("Tahmini", 1, true), "The levelling order is called an estimate")
+	local hood = Bis.getSlotItems(Bis.getSpec("ROGUE", Bis.getSpecKey("ROGUE")), "BACK", "level")[1]
+	ok(Bis.tipLines(hood.id)[1]:find("(25) 1. s", 1, true), "The tooltip's line in Turkish")
+	env.state.playerLevel = 26
+	ok(Bis.getRange() == "level" and Bis.rangeLabel("level"):find("26", 1, true), "The list follows the level")
+
+	-- Classic Era has its own items and specs
+	env = makeEnv({ forever = false, level = 60, locale = "enUS", playerClass = "WARLOCK", faction = "Horde" })
+	ns, Bis = env.ns, env.ns.Bis
+	SlashCmdList["DUNGEONBOOKFOREVER"]("bis")
+	eq(#Bis.getSpecs("WARLOCK"), 1, "One list for the Classic Era warlock")
+	ok(#shownRows() > 13 and #shownItems() > 40, "Classic Era's page has items")
+	for _, r in ipairs(shownItems()) do ok(r._tipInfo.itemID < 40000, "No WoW Forever item on Classic Era: " .. r._tipInfo.itemID) end
+
+	-- After a /reload that does not load the new files yet the book works as before
+	env = makeEnv({ forever = true, level = 60, locale = "enUS" })
+	env.ns.Bis = nil
+	SlashCmdList["DUNGEONBOOKFOREVER"]("bis")
+	g = _G.DungeonBookForeverFrame
+	ok(g:IsShown() and not g._tabs.bis:IsShown() and not g._endgamePane:IsShown(), "Without the BiS files: no button, no page, no error")
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Scenario 24: a click on an item goes to it: its dungeon, its boss, its row in view and lit
+do
+	print("Scenario 24: from an item to its boss")
+	local function click(b) b:GetScript("OnClick")(b, "LeftButton") end
+	local function litRows(g)
+		local out = {}
+		for _, r in ipairs(g._rightRows) do
+			if r:IsShown() and r._item and r._item.focused then out[#out + 1] = r end
+		end
+		return out
+	end
+
+	-- Every piece of every tier set that names a dungeon: the book knows its row there, or at least its boss's
+	for _, forever in ipairs({ true, false }) do
+		local env = makeEnv({ forever = forever, level = 60, locale = "enUS", playerClass = "MAGE" })
+		local ns = env.ns
+		SlashCmdList["DUNGEONBOOKFOREVER"]("tiers")
+		local g = _G.DungeonBookForeverFrame
+		local items, bosses, clicked, lost = 0, 0, {}, {}
+		for _, cf in ipairs(ns.CLASS_ORDER) do
+			for _, set in ipairs(ns.Core.getTierSetsForClass(cf)) do
+				for _, p in ipairs(set.items) do
+					local loot = p.dk and ns.Core.getDungeonLoot(p.dk)
+					local found
+					for _, b in ipairs(loot and loot.bosses or {}) do
+						for _, tup in ipairs(b.items or {}) do if tup[1] == p.id then found = "item" end end
+						if not found and (p.src or ""):sub(1, #b.n) == b.n then found = "boss" end
+					end
+					for _, tup in ipairs(loot and loot.trash or {}) do if tup[1] == p.id then found = "item" end end
+					if found == "item" then items = items + 1 elseif found then bosses = bosses + 1
+					elseif not p.qid then lost[#lost + 1] = p.id .. " (" .. tostring(p.src) .. ")" end
+					if found == "item" and not clicked[p.dk] then -- one click for every dungeon
+						clicked[p.dk] = true
+						ns.UI.openDungeonItem(p.dk, p.id)
+						local lit = litRows(g)
+						ok(#lit == 1 and lit[1]._item.itemID == p.id, (forever and "Forever " or "Era ") .. cf .. " " .. p.id .. ": its row is lit, and only that")
+						eq(g._selectedKey, p.dk, "... in its dungeon")
+					end
+				end
+			end
+		end
+		eq(#lost, 0, "Tier pieces without a way to their boss: " .. table.concat(lost, "; "))
+		ok(items > 40, "Tier pieces with a row of their own: " .. items)
+	end
+
+	-- A mage clicks Magister's Mantle on the tier page
+	local env = makeEnv({ forever = true, level = 60, locale = "enUS", playerClass = "MAGE", faction = "Horde" })
+	local ns = env.ns
+	SlashCmdList["DUNGEONBOOKFOREVER"]("tiers")
+	local g = _G.DungeonBookForeverFrame
+	local ep = g._endgamePane
+	local card
+	for _, c in ipairs(ep._tierCards) do
+		if c:IsShown() and c._tipInfo.itemID == 16689 then card = c end
+	end
+	ok(card, "Magister's Mantle is on the tier page")
+	ok(card._src:GetText():find("Shoulder", 1, true) and card._src:GetText():find("Ras Frostwhisper", 1, true), "Its card names the slot and the boss")
+	card:GetScript("OnEnter")(card)
+	card:GetScript("OnLeave")(card)
+	g._scroll:SetHeight(330) -- as tall as in the game
+	click(card)
+	local lit = litRows(g)[1]
+	ok(g._rightPane:IsShown() and g._selectedKey == "scholomance" and g._activeTab == "loot", "A click opens Scholomance at the bosses' loot")
+	ok(lit and lit._item.itemID == 16689 and lit._item.bossName == "Ras Frostwhisper", "... at Ras Frostwhisper's Mantle")
+	ok(lit._followEdge:IsShown() and lit._hl:IsShown(), "... lit")
+	local bossY
+	for _, r in ipairs(g._rightRows) do
+		if r:IsShown() and r._item and r._item.kind == "lootBoss" and r._item.bossName == "Ras Frostwhisper" then bossY = r._item._y end
+	end
+	ok(bossY > 340 and g._scroll._scrollY > 0, "Far down the list, so the page scrolls there")
+	ok(g._scroll._scrollY <= bossY and lit._item._y - g._scroll._scrollY < 340, "... with the boss's name and the item in view")
+	env.flushTimers()
+	ok(lit._item._y - g._scroll._scrollY < 340, "... also a moment later")
+	lit:GetScript("OnEnter")(lit)
+	lit:GetScript("OnLeave")(lit)
+	ok(lit._followEdge:IsShown(), "The light stays after the mouse went over it")
+
+	-- Two cells beside each other, none on top of another
+	local seen = {}
+	for _, r in ipairs(g._rightRows) do
+		if r:IsShown() and r._item.kind == "lootItem" then
+			local pt = r._points[1]
+			local at = pt[4] .. ":" .. pt[5]
+			ok(not seen[at], "No two items in one place: " .. at)
+			seen[at] = true
+		end
+	end
+	ok(lit._pic:IsShown() and lit._sub:GetText():find("iLv", 1, true), "An item shows its picture, slot and level")
+
+	-- Back to the tier page, where the click was
+	ok(g._backBtn._label:GetText():find("Tier Sets", 1, true), "The way back is the tier page")
+	click(g._backBtn)
+	ok(ep:IsShown() and ep._tiersBar:IsShown() and not g._rightPane:IsShown(), "... one click")
+
+	-- A folded boss opens, and "Only for me" does not hide the item that was asked for
+	ns.db.lootOnlyForMe = true
+	ns.UI.openDungeonItem("scholomance", 16689, "Ras Frostwhisper")
+	for _, r in ipairs(g._rightRows) do
+		if r:IsShown() and r._item.kind == "lootBoss" and r._item.bossName == "Ras Frostwhisper" then click(r); break end
+	end
+	eq(#litRows(g), 0, "The boss's list is folded")
+	local plate -- a drop a mage cannot use
+	for _, b in ipairs(ns.Core.getDungeonLoot("scholomance").bosses) do
+		for _, tup in ipairs(b.items) do
+			if b.n == "Ras Frostwhisper" and tup[1] ~= 16689 then plate = plate or tup[1] end
+		end
+	end
+	local usable = ns.Core.isItemUsableByClass
+	ns.Core.isItemUsableByClass = function(id, ...) return id ~= plate and usable(id, ...) end
+	ns.UI.openDungeonItem("scholomance", plate, "Ras Frostwhisper")
+	ok(#litRows(g) == 1 and litRows(g)[1]._item.itemID == plate, "Asked for by a click: unfolded, and shown although it is not for this class")
+	ns.Core.isItemUsableByClass = usable
+	ns.db.lootOnlyForMe = false
+
+	-- An item the book does not know at that boss: the boss himself. Another dungeon, or opening the book again: no light
+	ns.UI.openDungeonItem("scholomance", 999999, "Vectus")
+	ok(#litRows(g) == 1 and litRows(g)[1]._item.kind == "lootBoss" and litRows(g)[1]._item.bossName == "Vectus", "Then the boss's own row")
+	ns.UI.openDungeonGuide("scholomance")
+	eq(#litRows(g), 0, "Opened the ordinary way, nothing is lit")
+	ok(g._backBtn._label:GetText():find("Dungeons", 1, true), "... and the way back is the dungeons")
+	ns.UI.openDungeonItem("deadmines", 999999, "Nobody")
+	eq(g._selectedKey, "deadmines", "Neither item nor boss known: the dungeon, as before")
+
+	-- A trash drop
+	local trash = ns.Core.getDungeonLoot("scholomance").trash[1][1]
+	ns.UI.openDungeonItem("scholomance", trash)
+	ok(#litRows(g) == 1 and litRows(g)[1]._item.itemID == trash, "A drop of the trash or of a boss, wherever it is")
+
+	-- The quests' rows use the same buttons: no item picture is left on them
+	click(g._modeTabs.quests)
+	for _, r in ipairs(g._rightRows) do
+		ok(not (r:IsShown() and r._pic and r._pic:IsShown()), "No item picture on a quest row")
+	end
 end
 
 print("SIM DONE")

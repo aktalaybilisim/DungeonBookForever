@@ -264,7 +264,7 @@ function RunUI.openRollMenu(anchor, rollEntry, dungeonName)
 			sep:SetPoint("RIGHT", -6, 0)
 			sep:SetHeight(2)
 			sep:SetTexture(h.QL_HL)
-			sep:SetVertexColor(0.55, 0.44, 0.26, 0.55)
+			h.themed(sep, m, 0.55, 0.44, 0.26, 0.55)
 			sep:Hide()
 			b._sep = sep
 			local fs = h.makeText(b, 11, h.FONT, h.C_PARCH[1], h.C_PARCH[2], h.C_PARCH[3])
@@ -492,7 +492,7 @@ function RunUI.openLootMenu(anchor, itemInfo)
 			sep:SetPoint("RIGHT", -6, 0)
 			sep:SetHeight(2)
 			sep:SetTexture(h.QL_HL)
-			sep:SetVertexColor(0.55, 0.44, 0.26, 0.55)
+			h.themed(sep, m, 0.55, 0.44, 0.26, 0.55)
 			sep:Hide()
 			b._sep = sep
 			local fs = h.makeText(b, 11, h.FONT, h.C_PARCH[1], h.C_PARCH[2], h.C_PARCH[3])
@@ -706,7 +706,7 @@ local function buildExposeDialog()
 			insets = { left = 3, right = 3, top = 3, bottom = 3 },
 		})
 		boxWrap:SetBackdropColor(0.04, 0.04, 0.05, 0.94)
-		boxWrap:SetBackdropBorderColor(h.C_BRONZE2[1] * 1.4, h.C_BRONZE2[2] * 1.4, h.C_BRONZE2[3] * 1.4, 0.90)
+		h.themed(boxWrap, d, h.C_BRONZE2[1] * 1.4, h.C_BRONZE2[2] * 1.4, h.C_BRONZE2[3] * 1.4, 0.90)
 	end
 	local eb = CreateFrame("EditBox", nil, boxWrap)
 	eb:SetPoint("TOPLEFT", boxWrap, "TOPLEFT", 7, -6)
@@ -854,15 +854,7 @@ local function sameBossRef(sel, boss)
 end
 
 local function findBossLootEntry(run, boss)
-	if not run or not run.dungeonKey or not boss then return nil end
-	local loot = Core.getDungeonLoot(run.dungeonKey)
-	if not loot then return nil end
-	for _, lb in ipairs(loot.bosses or {}) do
-		if (boss.npcId and lb.id and lb.id == boss.npcId) or (boss.name and lb.n == boss.name) then
-			return lb
-		end
-	end
-	return nil
+	return run and run.dungeonKey and Core.findBossLoot(run.dungeonKey, boss) or nil
 end
 
 local function hudTipAnchor()
@@ -978,12 +970,13 @@ local function getBossAvatarBtn(f, idx)
 	return b
 end
 
-local function getHudBossLootRow(f, idx, rowW)
-	local r = f._bossLootRows[idx]
+-- One item of a boss, in the run window's drawer and in the window beside a boss on the map: tooltip, link, compare,
+-- preview and the loot menu
+local function getBossLootRow(parent, pool, idx)
+	local r = pool[idx]
 	if r then return r end
 	local h = H()
-	r = CreateFrame("Button", nil, f._bossLootChild)
-	r:SetSize(rowW, HUD.bossItemH)
+	r = CreateFrame("Button", nil, parent)
 	r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 
 	local hl = r:CreateTexture(nil, "BACKGROUND", nil, 0)
@@ -1048,8 +1041,51 @@ local function getHudBossLootRow(f, idx, rowW)
 			pcall(_G.DressUpItemLink, it._link or ("item:" .. tostring(it.itemID)))
 		end
 	end)
-	f._bossLootRows[idx] = r
+	pool[idx] = r
 	return r
+end
+
+-- Fills a row and returns its height. wrap: a long name goes on in a second line; the run window keeps rows of one height.
+local function paintBossLootRow(r, tup, bossName, dungeonKey, dungeonName, rowW, wrap)
+	local h = H()
+	local name, q, ilvl, slot, icon, link, isFo, seenDrops = Core.getItemDisplayInfo(tup)
+	r._item = {
+		itemID = tup[1], tuple = tup, indent = 0, sourceText = L("Kaynak: ", "Drops from: ") .. bossName,
+		bossName = bossName, dungeonKey = dungeonKey, dungeonName = dungeonName,
+		_name = name, _q = q, _ilvl = ilvl, _slot = slot, _icon = icon, _link = link, _seenDrops = seenDrops,
+	}
+	r._ico:SetTexture(icon)
+	local qr = h.LOOT_Q_RGB[q] or h.LOOT_Q_RGB[1]
+	local disp = T(name)
+	local isRes, resRec = RT.isItemReserved(tup[1], false)
+	if isRes then
+		local active = not resRec or resRec.enabled ~= false
+		disp = (active and "|cffffd700[HR]|r " or "|cff888888[HR]|r ") .. disp
+	end
+	if isFo then disp = disp .. " |cff55d6ff[" .. T(L("Yeni", "New")) .. "]|r" end
+	r._name:SetText(disp)
+	r._name:SetTextColor(qr[1], qr[2], qr[3])
+
+	local slotTxt = h.formatLootSlot(slot)
+	local mParts = {}
+	if slotTxt ~= "" then mParts[#mParts + 1] = slotTxt end
+	if ilvl > 0 then mParts[#mParts + 1] = "iLv " .. tostring(ilvl) end
+	local mTxt = table.concat(mParts, " · ")
+	r._meta:SetText(T(mTxt))
+	local mw = mTxt ~= "" and math.min(wrap and 140 or 96, math.max(32, math.ceil(h.textWidth(r._meta)) + 4)) or 1
+	r._meta:SetWidth(mw)
+
+	local rowH = HUD.bossItemH
+	if wrap then
+		r._name:ClearAllPoints()
+		r._name:SetPoint("LEFT", r._ico, "RIGHT", 6, 0)
+		r._name:SetWidth(rowW - mw - 36)
+		if r._name.SetWordWrap then r._name:SetWordWrap(true) end
+		rowH = math.max(rowH, math.ceil(h.num(r._name:GetStringHeight()) or 0) + 8)
+	end
+	r:SetSize(rowW, rowH)
+	r:Show()
+	return rowH
 end
 
 local function showRollRowTooltip(row)
@@ -1241,6 +1277,13 @@ local function paintRollRow(r, entry, compactClean)
 	r._sub:SetText(mePart .. "  |cff6e655a|||r  " .. winPart)
 end
 
+-- "Ninja (1)", "Suspect (2)" or, with both, "Ninja (1) [?] (2)"
+local function flagLabel(ninjas, suspects)
+	if ninjas > 0 and suspects > 0 then return string.format("Ninja (%d) [?] (%d)", ninjas, suspects) end
+	if suspects > 0 then return string.format(L("Şüpheli (%d)", "Suspect (%d)"), suspects) end
+	return string.format("Ninja (%d)", ninjas)
+end
+
 local function makeMicroLink(parent, txt, onClick)
 	local h = H()
 	local b = CreateFrame("Button", nil, parent)
@@ -1354,7 +1397,7 @@ local function buildRunHud()
 			insets = { left = 2, right = 2, top = 2, bottom = 2 },
 		})
 		resetBtn:SetBackdropColor(0.08, 0.07, 0.06, 0.92)
-		resetBtn:SetBackdropBorderColor(0.62, 0.50, 0.24, 0.95)
+		h.themed(resetBtn, f, 0.62, 0.50, 0.24, 0.95)
 	end
 	local rIco = resetBtn:CreateTexture(nil, "ARTWORK")
 	rIco:SetSize(11, 11)
@@ -1561,7 +1604,7 @@ local function buildRunHud()
 			insets = { left = 3, right = 3, top = 3, bottom = 3 },
 		})
 		drawer:SetBackdropColor(0.05, 0.05, 0.06, 0.94)
-		drawer:SetBackdropBorderColor(0.46, 0.40, 0.30, 0.92)
+		h.themed(drawer, drawer, 0.46, 0.40, 0.30, 0.92)
 	end
 	if UISpecialFrames then tinsert(UISpecialFrames, "DungeonBookForeverRunDrawer") end
 	drawer:SetScript("OnHide", function(self)
@@ -1584,7 +1627,7 @@ local function buildRunHud()
 			insets = { left = 3, right = 3, top = 3, bottom = 3 },
 		})
 		blBox:SetBackdropColor(0.05, 0.04, 0.04, 0.92)
-		blBox:SetBackdropBorderColor(h.C_BRONZE2[1] * 1.4, h.C_BRONZE2[2] * 1.4, h.C_BRONZE2[3] * 1.4, 0.90)
+		h.themed(blBox, blBox, h.C_BRONZE2[1] * 1.4, h.C_BRONZE2[2] * 1.4, h.C_BRONZE2[3] * 1.4, 0.90)
 	end
 	local blClose = h.makeRedButton(blBox, h.RED_BUTTON.close, function()
 		S.selectedBoss = nil
@@ -1667,7 +1710,7 @@ local function buildRunHud()
 		S.rollsFilter = "ninja"; RunUI.updateRunHud()
 	end)
 	tNinja:SetPoint("LEFT", tAll, "RIGHT", 4, 0)
-	tNinja:SetWidth(82)
+	tNinja:SetWidth(112)
 	local rClose = h.makeRedButton(rollHead, h.RED_BUTTON.close, function()
 		if ns.db then ns.db.runHudExpanded = false end
 		RunUI.updateRunHud()
@@ -1993,7 +2036,7 @@ function RunUI.updateRunHud()
 	end
 
 	local allRolls = run.rolls or {}
-	local ninjaCnt = run.ninjaCount or 0
+	local ninjaCnt, suspectCnt = run.ninjaCount or 0, run.suspectCount or 0
 	local grpSt = RT.getGroupReserveStatus()
 
 	-- Always keep the minimal card fixed-height with the slim micro strip (opens/closes smart popup drawer!)
@@ -2006,7 +2049,9 @@ function RunUI.updateRunHud()
 			#allRolls > 0 and 0.84 or 0.58, #allRolls > 0 and 0.80 or 0.56, #allRolls > 0 and 0.72 or 0.52)
 	end
 	if ninjaCnt > 0 then
-		setMicroLink(f._microNinja, string.format(L("Ninja (%d)!", "Ninja (%d)!"), ninjaCnt), 1.0, 0.28, 0.26)
+		setMicroLink(f._microNinja, string.format("Ninja (%d)!", ninjaCnt), 1.0, 0.28, 0.26)
+	elseif suspectCnt > 0 then
+		setMicroLink(f._microNinja, flagLabel(0, suspectCnt), 1.0, 0.77, 0.21)
 	elseif ninjaActive then
 		setMicroLink(f._microNinja, L("Ninja (0)", "Ninja (0)"), 1.0, 0.86, 0.34)
 	else
@@ -2041,41 +2086,12 @@ function RunUI.updateRunHud()
 
 		local lRowW = HUD.w - HUD.pad * 2 - 18
 		local ly = 0
-		local srcLabel = L("Kaynak: ", "Drops from: ") .. selectedBossObj.name
 		for i, tup in ipairs(lbEntry.items) do
-			local lr = getHudBossLootRow(f, i, lRowW)
-			local name, q, ilvl, slot, icon, link, isFo, seenDrops = Core.getItemDisplayInfo(tup)
-			lr._item = {
-				itemID = tup[1], tuple = tup, indent = 0, sourceText = srcLabel,
-				bossName = selectedBossObj.name, dungeonKey = run.dungeonKey, dungeonName = run.dungeonName,
-				_name = name, _q = q, _ilvl = ilvl, _slot = slot, _icon = icon, _link = link, _seenDrops = seenDrops,
-			}
-			lr._ico:SetTexture(icon)
-			local qr = h.LOOT_Q_RGB[q] or h.LOOT_Q_RGB[1]
-			local disp = T(name)
-			local isRes, resRec = RT.isItemReserved(tup[1], false)
-			if isRes then
-				local active = not resRec or resRec.enabled ~= false
-				disp = (active and "|cffffd700[HR]|r " or "|cff888888[HR]|r ") .. disp
-			end
-			if isFo then disp = disp .. " |cff55d6ff[" .. T(L("Yeni", "New")) .. "]|r" end
-			lr._name:SetText(disp)
-			lr._name:SetTextColor(qr[1], qr[2], qr[3])
-
-			local slotTxt = h.formatLootSlot(slot)
-			local mParts = {}
-			if slotTxt ~= "" then mParts[#mParts + 1] = slotTxt end
-			if ilvl > 0 then mParts[#mParts + 1] = "iLv " .. tostring(ilvl) end
-			local mTxt = table.concat(mParts, " · ")
-			lr._meta:SetText(T(mTxt))
-			local mw = mTxt ~= "" and math.min(96, math.max(32, math.ceil(h.textWidth(lr._meta)) + 4)) or 1
-			lr._meta:SetWidth(mw)
-
+			local lr = getBossLootRow(f._bossLootChild, f._bossLootRows, i)
+			local lh = paintBossLootRow(lr, tup, selectedBossObj.name, run.dungeonKey, run.dungeonName, lRowW)
 			lr:ClearAllPoints()
 			lr:SetPoint("TOPLEFT", f._bossLootChild, "TOPLEFT", 0, -ly)
-			lr:SetSize(lRowW, HUD.bossItemH)
-			lr:Show()
-			ly = ly + HUD.bossItemH
+			ly = ly + lh
 		end
 		for i = #lbEntry.items + 1, #f._bossLootRows do
 			f._bossLootRows[i]._item = nil
@@ -2141,9 +2157,9 @@ function RunUI.updateRunHud()
 		end
 
 		h.setButtonText(f._rollHead._all, string.format(L("Zarlar (%d)", "Rolls (%d)"), #allRolls))
-		h.setButtonText(f._rollHead._ninja, string.format(L("Ninja (%d)", "Ninja (%d)"), ninjaCnt))
+		h.setButtonText(f._rollHead._ninja, flagLabel(ninjaCnt, suspectCnt))
 		h.styleNativeTextTab(f._rollHead._all, S.rollsFilter ~= "ninja", h.C_TITLE)
-		h.styleNativeTextTab(f._rollHead._ninja, S.rollsFilter == "ninja", ninjaCnt > 0 and { 1.0, 0.36, 0.32 } or h.C_TITLE)
+		h.styleNativeTextTab(f._rollHead._ninja, S.rollsFilter == "ninja", ninjaCnt > 0 and { 1.0, 0.36, 0.32 } or suspectCnt > 0 and { 1.0, 0.77, 0.21 } or h.C_TITLE)
 		f._rollHead:ClearAllPoints()
 		f._rollHead:SetPoint("TOPLEFT", drawer, "TOPLEFT", HUD.pad, -dy)
 		f._rollHead:SetPoint("TOPRIGHT", drawer, "TOPRIGHT", -HUD.pad, -dy)
@@ -2266,13 +2282,294 @@ function RunUI.isRunHudShown()
 	return W.runHud ~= nil and W.runHud:IsShown() == true and not W.runHud._preview
 end
 
-function RunUI.isBossLootVisible()
+local function isHudBossLootShown()
 	return W.runHud ~= nil and W.runHud:IsShown() == true
 		and W.runHud._bossLootBox ~= nil and W.runHud._bossLootBox:IsShown() == true
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- What a boss drops, beside its mark on Navigator Forever's dungeon map (DungeonBookForeverBossLoot). Opened and closed
+-- through DungeonBookForeverAPI.showBossLoot / hideBossLoot. It needs no run, and nothing in it is protected.
+
+local POP = { w = 330, pad = 10, list = 330, bar = 12, gap = 10, margin = 12 }
+
+function RunUI.isBossPopupShown()
+	return W.bossPopup ~= nil and W.bossPopup:IsShown() == true
+end
+
+function RunUI.hideBossLoot()
+	if W.bossPopup then W.bossPopup:Hide() end
+end
+
+local function buildBossPopup()
+	if W.bossPopup then return W.bossPopup end
+	local h = H()
+	local f = CreateFrame("Frame", "DungeonBookForeverBossLoot", UIParent, h.BD)
+	f:SetSize(POP.w, 160)
+	f:SetFrameStrata("DIALOG") -- (the world map is MEDIUM and its border HIGH; the loot menu and the tooltip lie above DIALOG)
+	f:SetClampedToScreen(true)
+	f:SetMovable(true)
+	if f.SetDontSavePosition then f:SetDontSavePosition(true) end
+	f:EnableMouse(true)
+	h.styleCamelotWindow(f)
+	if f._borderFrame then f._borderFrame:SetFrameLevel((f:GetFrameLevel() or 1) + 3) end
+	if UISpecialFrames and tinsert then tinsert(UISpecialFrames, "DungeonBookForeverBossLoot") end
+
+	local head = CreateFrame("Frame", nil, f)
+	head:SetPoint("TOPLEFT", f, "TOPLEFT", POP.pad, -6)
+	head:SetPoint("TOPRIGHT", f, "TOPRIGHT", -POP.pad, -6)
+	f._head = head
+
+	local close = h.makeRedButton(f, h.RED_BUTTON.close, RunUI.hideBossLoot)
+	close:SetSize(20, 20)
+	close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -7, -7)
+	f._close = close
+
+	f._line = h.makeQuestLogDivider(f, -40)
+
+	local scroll = CreateFrame("ScrollFrame", nil, f)
+	local child = CreateFrame("Frame", nil, scroll)
+	scroll:SetScrollChild(child)
+	f._scroll, f._child, f._rows, f._heads = scroll, child, {}, {}
+	f._bar, f._syncBar = h.attachNativeScrollBar(scroll, f, true)
+	if f._bar then
+		f._bar:ClearAllPoints()
+		f._bar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", 1, -1)
+		f._bar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", 1, 1)
+	end
+	-- The wheel turns the list from the whole window, and never the floors of the map under it
+	f:EnableMouseWheel(true)
+	f:SetScript("OnMouseWheel", function(_, delta) scroll:GetScript("OnMouseWheel")(scroll, delta) end)
+
+	-- Hung by its top left corner after a drag too: its height changes when item names arrive
+	local function drop()
+		if not f._moving then return end
+		f._moving = nil
+		f:StopMovingOrSizing()
+		local x, y = h.num(f:GetLeft()), h.num(f:GetTop())
+		if x and y then
+			f:ClearAllPoints()
+			f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+			f._placed = true
+		end
+	end
+	head:EnableMouse(true)
+	head:RegisterForDrag("LeftButton")
+	head:SetScript("OnDragStart", function()
+		f:StartMoving()
+		f._moving = true
+	end)
+	head:SetScript("OnDragStop", drop)
+	f:SetScript("OnHide", function(self)
+		drop()
+		-- Still "shown" here: only something around it was hidden (Alt+Z). It comes back as it was.
+		if self:IsShown() then return end
+		self._sig, self._placed = nil, nil
+		RunUI.closeLootMenu()
+		for _, r in ipairs(self._rows) do
+			if r._hl:IsShown() then
+				r._hl:Hide()
+				h.hideLootTooltip()
+			end
+		end
+	end)
+	f:Hide()
+	W.bossPopup = f
+	return f
+end
+
+-- A face, a name and a line under it: the window's title, and each boss's own heading when there are several. Returns the
+-- height. lb: the boss; without one the face is the dungeon's sign.
+local function layBossHead(hd, w, size, lb, title, sub, isRaid)
+	local h = H()
+	local pic = h.ensureGuideBossPortrait(hd)
+	if not hd._name then
+		hd._name = h.makeText(hd, 12, h.FONT, h.C_TITLE[1], h.C_TITLE[2], h.C_TITLE[3])
+		hd._name:SetPoint("TOPLEFT", pic, "TOPRIGHT", 8, -1)
+		hd._name:SetJustifyH("LEFT")
+		if hd._name.SetWordWrap then hd._name:SetWordWrap(true) end
+		hd._sub = h.makeText(hd, 10, h.FONT, 0.80, 0.76, 0.68)
+		hd._sub:SetPoint("TOPLEFT", hd._name, "BOTTOMLEFT", 0, -3)
+		hd._sub:SetJustifyH("LEFT")
+		if hd._sub.SetWordWrap then hd._sub:SetWordWrap(true) end
+	end
+	pic:SetSize(size, size)
+	pic:ClearAllPoints()
+	pic:SetPoint("TOPLEFT", hd, "TOPLEFT", 2, -3)
+	local face = false
+	if lb then
+		face = h.setBossAvatarTexture(pic._ico, lb.d, lb.k, pic._mask)
+	else
+		if pic._mask then pic._mask:Hide() end
+		pic._ico:SetVertexColor(1, 1, 1, 1)
+		h.setTextureOrAtlas(pic._ico, isRaid and "Raid" or "Dungeon",
+			isRaid and "Interface\\Minimap\\Raid_Icon" or "Interface\\Minimap\\Dungeon_Icon")
+	end
+	pic._ico:SetSize(size - (face and 6 or 10), size - (face and 6 or 10))
+	hd._name:SetWidth(w - size - 12)
+	hd._name:SetText(T(title))
+	hd._sub:SetWidth(w - size - 12)
+	hd._sub:SetText(T(sub))
+	local textH = (h.num(hd._name:GetStringHeight()) or 12) + (h.num(hd._sub:GetStringHeight()) or 10) + 4
+	local height = math.ceil(math.max(size, textH)) + 7
+	hd:SetHeight(height)
+	return height
+end
+
+local function bossLootLine(lb)
+	local parts = {}
+	if lb.k == "rare" then parts[#parts + 1] = L("Nadir", "Rare") end
+	if lb.lv and lb.lv > 0 then parts[#parts + 1] = L("Seviye ", "Level ") .. tostring(lb.lv) end
+	parts[#parts + 1] = string.format(#lb.items == 1 and L("%d eşya", "%d item") or L("%d eşya", "%d items"), #lb.items)
+	return table.concat(parts, " · ")
+end
+
+local function layBossPopup(f)
+	local h = H()
+	local loot, list = f._loot, f._bosses
+	local many = #list > 1
+	local inner = POP.w - POP.pad * 2
+	local rowW = inner - POP.bar
+
+	local headH
+	if many then
+		headH = layBossHead(f._head, inner - 24, 34, nil, loot.name,
+			string.format(L("Aynı yerde %d boss", "%d bosses in one place"), #list), loot.isRaid)
+	else
+		headH = layBossHead(f._head, inner - 24, 34, list[1], list[1].n, bossLootLine(list[1]))
+	end
+	local top = 6 + headH
+	f._line:ClearAllPoints()
+	f._line:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -top)
+	f._line:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, -top)
+	top = top + 6
+
+	local y, n = 0, 0
+	for i, lb in ipairs(list) do
+		if many then
+			local hd = f._heads[i]
+			if not hd then
+				hd = CreateFrame("Frame", nil, f._child)
+				local glow = hd:CreateTexture(nil, "BACKGROUND")
+				glow:SetAllPoints(hd)
+				glow:SetTexture(h.QL_HL)
+				glow:SetBlendMode("ADD")
+				glow:SetVertexColor(1.0, 0.82, 0.30, 0.22)
+				f._heads[i] = hd
+			end
+			if i > 1 then y = y + 6 end
+			hd:ClearAllPoints()
+			hd:SetPoint("TOPLEFT", f._child, "TOPLEFT", 0, -y)
+			hd:SetWidth(rowW)
+			y = y + layBossHead(hd, rowW, 28, lb, lb.n, bossLootLine(lb)) + 2
+			hd:Show()
+		end
+		for _, tup in ipairs(lb.items) do
+			n = n + 1
+			local r = getBossLootRow(f._child, f._rows, n)
+			local rowH = paintBossLootRow(r, tup, lb.n, loot.key, loot.name, rowW, true)
+			r:ClearAllPoints()
+			r:SetPoint("TOPLEFT", f._child, "TOPLEFT", 0, -y)
+			y = y + rowH
+		end
+	end
+	for i = n + 1, #f._rows do
+		f._rows[i]._item = nil
+		f._rows[i]:Hide()
+	end
+	for i = many and #list + 1 or 1, #f._heads do f._heads[i]:Hide() end
+
+	local uiH = h.num(UIParent:GetHeight()) or 768
+	local view = math.min(y, POP.list, uiH - POP.margin * 2 - top - POP.pad)
+	f._child:SetSize(rowW, y)
+	f._scroll:ClearAllPoints()
+	f._scroll:SetPoint("TOPLEFT", f, "TOPLEFT", POP.pad, -top)
+	f._scroll:SetSize(rowW, view)
+	if (h.num(f._scroll:GetVerticalScroll()) or 0) > y - view then f._scroll:SetVerticalScroll(y - view) end
+	f:SetSize(POP.w, top + view + POP.pad)
+	f._syncBar()
+end
+
+-- New item names, a reserve or another language: the open window is drawn again where it is
+function RunUI.updateBossPopup()
+	if RunUI.isBossPopupShown() then layBossPopup(W.bossPopup) end
+end
+
+-- Beside what was clicked, on the side with room, whole on the screen. In a fight the game can keep the places on the map
+-- secret: then beside the mouse, which has just clicked there.
+local function placeBossPopup(f, anchor)
+	local num = H().num
+	local uiW, uiH = num(UIParent:GetWidth()) or 1366, num(UIParent:GetHeight()) or 768
+	local uiS = num(UIParent:GetEffectiveScale()) or 1
+	if uiS <= 0 then uiS = 1 end
+	local function ask(name)
+		if type(anchor) ~= "table" or type(anchor[name]) ~= "function" then return nil end
+		local ok, v = pcall(anchor[name], anchor)
+		return ok and num(v) or nil
+	end
+	local l, r, t, s = ask("GetLeft"), ask("GetRight"), ask("GetTop"), ask("GetEffectiveScale")
+	if l and r and t and s then
+		l, r, t = l * s / uiS, r * s / uiS, t * s / uiS
+	else
+		local ok, cx, cy = pcall(GetCursorPosition)
+		cx, cy = ok and num(cx) or uiW * uiS / 2, ok and num(cy) or uiH * uiS / 2
+		l, r, t = cx / uiS - 12, cx / uiS + 12, cy / uiS + 12
+	end
+	local w, hgt = POP.w, f:GetHeight()
+	local x = r + POP.gap
+	if x + w > uiW - POP.margin then
+		x = l - POP.gap - w
+		if x < POP.margin then x = (uiW - r > l) and uiW - POP.margin - w or POP.margin end
+	end
+	local y = math.max(hgt + POP.margin, math.min(uiH - POP.margin, t + 8))
+	f:ClearAllPoints()
+	f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+end
+
+-- See DungeonBookForeverAPI.showBossLoot in Core.lua
+function RunUI.showBossLoot(instanceID, bosses, anchor)
+	local id = not ns.isSecret(instanceID) and tonumber(instanceID) or nil
+	local key = id and Core.getDungeonKeyForInstance({ instanceID = id })
+	local list, seen, sig = {}, {}, tostring(key)
+	for _, who in ipairs(key and type(bosses) == "table" and bosses or {}) do
+		local lb = Core.findBossLoot(key, who)
+		local mark = lb and (lb.n .. ":" .. tostring(lb.id))
+		if lb and not seen[mark] then
+			seen[mark] = true
+			list[#list + 1] = lb
+			sig = sig .. "|" .. mark
+		end
+	end
+	if #list == 0 then
+		RunUI.hideBossLoot() -- (what is open belongs to another boss than the one clicked)
+		return false
+	end
+	local f = buildBossPopup()
+	if f:IsShown() and f._sig == sig then
+		f:Hide()
+		return true
+	end
+	f._sig, f._loot, f._bosses = sig, Core.getDungeonLoot(key), list
+	f._scroll:SetVerticalScroll(0)
+	layBossPopup(f)
+	if not f._placed then placeBossPopup(f, anchor) end -- (dragged by the player: the next boss opens there too)
+	-- The mark's own tooltip would lie over the window
+	if GameTooltip and GameTooltip.GetOwner then
+		local ok, owner = pcall(GameTooltip.GetOwner, GameTooltip)
+		if ok and owner ~= nil and owner == anchor then GameTooltip:Hide() end
+	end
+	f:Show()
+	if f.Raise then f:Raise() end
+	return true
+end
+
+function RunUI.isBossLootVisible()
+	return isHudBossLootShown() or RunUI.isBossPopupShown()
+end
+
 function RunUI.onItemInfoReceived()
-	if RunUI.isBossLootVisible() then RunUI.updateRunHud() end
+	if isHudBossLootShown() then RunUI.updateRunHud() end
+	RunUI.updateBossPopup()
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -2349,6 +2646,13 @@ local function ensureBookExtraWidgets(g)
 	end)
 	addBtn:SetPoint("LEFT", reasonIn, "RIGHT", 8, 0)
 	blBar._nameIn, blBar._reasonIn, blBar._addBtn = nameIn, reasonIn, addBtn
+	local alertCb = h.makeCamelotCheck(blBar, L("Ninja zarında uyar", "Alert on ninja rolls"), function(self)
+		if ns.db then ns.db.ninjaAlert = self:GetChecked() and true or false end
+	end)
+	alertCb:SetSize(15, 15)
+	alertCb:SetPoint("LEFT", addBtn, "RIGHT", 12, 0)
+	if alertCb.SetHitRectInsets then alertCb:SetHitRectInsets(0, -130, -2, -2) end
+	blBar._alertCb = alertCb
 	ep._blBar = blBar
 
 	-- Reserves & Loot Rules Top Controls
@@ -2409,7 +2713,7 @@ local function ensureBookExtraWidgets(g)
 			insets = { left = 3, right = 3, top = 3, bottom = 3 },
 		})
 		setup:SetBackdropColor(0.06, 0.05, 0.04, 0.86)
-		setup:SetBackdropBorderColor(h.C_BRONZE2[1] * 1.4, h.C_BRONZE2[2] * 1.4, h.C_BRONZE2[3] * 1.4, 0.85)
+		h.themed(setup, ep, h.C_BRONZE2[1] * 1.4, h.C_BRONZE2[2] * 1.4, h.C_BRONZE2[3] * 1.4, 0.85)
 	end
 
 	local function refreshSetupPreview()
@@ -2895,7 +3199,7 @@ function RunUI.paintBookExtraPane(g, mode, query)
 				duration = RT.getElapsedSeconds(active),
 				killedCount = active.killedCount or 0, totalBosses = active.totalBosses or 0,
 				lootedCopper = active.lootedCopper or 0, questCopper = active.questCopper or 0,
-				xpGained = active.xpGained or 0, ninjaCount = active.ninjaCount or 0,
+				xpGained = active.xpGained or 0, ninjaCount = active.ninjaCount or 0, suspectCount = active.suspectCount or 0,
 				rolls = active.rolls or {}, isLive = true,
 			}
 		end
@@ -2936,7 +3240,8 @@ function RunUI.paintBookExtraPane(g, mode, query)
 
 			local cashStr = Core.formatMoney((rn.lootedCopper or 0) + (rn.questCopper or 0), true) or "0c"
 			local xpStr = (rn.xpGained or 0) > 0 and ("  |  |cffb49cff+" .. Util.formatCompactNumber(rn.xpGained) .. " XP|r") or ""
-			local ninjaStr = (rn.ninjaCount or 0) > 0 and ("  |  |cffff4040" .. tostring(rn.ninjaCount) .. " Ninja|r") or ""
+			local ninjaStr = ((rn.ninjaCount or 0) > 0 and ("  |  |cffff4040" .. tostring(rn.ninjaCount) .. " Ninja|r") or "")
+				.. ((rn.suspectCount or 0) > 0 and ("  |  |cffffc436" .. tostring(rn.suspectCount) .. T(L(" şüpheli", " suspect")) .. "|r") or "")
 			row._sub:SetText(T(string.format(L("Süre: %s  |  Boss: %d/%d  |  Zar: %d", "Time: %s  |  Bosses: %d/%d  |  Rolls: %d"),
 				Util.formatDuration(rn.duration or 0), rn.killedCount or 0, rn.totalBosses or 0, #(rn.rolls or {}))) .. ninjaStr)
 			row._right:SetText(cashStr .. xpStr)
@@ -3180,6 +3485,8 @@ function RunUI.paintBookExtraPane(g, mode, query)
 		ep._blBar._nameIn._ph:SetText(T(L("Oyuncu adı...", "Player name...")))
 		ep._blBar._reasonIn._ph:SetText(T(L("Sebep / Not (örn. Ninja Need)...", "Reason / Note (e.g. Ninja Need)...")))
 		h.setButtonText(ep._blBar._addBtn, L("Kara Listeye Ekle", "Add to Blacklist"))
+		ep._blBar._alertCb:SetChecked(not ns.db or ns.db.ninjaAlert ~= false)
+		ep._blBar._alertCb._label:SetText(T(L("Ninja zarında uyar", "Alert on ninja rolls")))
 
 		local list = RT.getBlacklistSorted()
 		local filtered = {}
@@ -3234,6 +3541,7 @@ end
 function RunUI.refreshAll()
 	if W.runHud and W.runHud:IsShown() then RunUI.updateRunHud() end
 	if W.exposeDialog and W.exposeDialog:IsShown() then refreshExposePreview(true) end
+	RunUI.updateBossPopup()
 end
 
 function RunUI.init()

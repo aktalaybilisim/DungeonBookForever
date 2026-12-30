@@ -257,6 +257,17 @@ function Core.mapLocked(opening)
 	return true
 end
 
+-- WoW Forever's own call to open the world map or switch it (Classic Era has none). The game's code does the work then, not
+-- the addon's: with SetMapID or ToggleWorldMap called from here, what the map and the Quest Log keep is marked as the
+-- addon's, and the game's quest tracker, which reads some of it, fails in combat (see Core.openQuestDetails). True when
+-- the map shows mapID; when the game did not do it, Core.showMap does it the old way.
+local function openMapByGame(mapID)
+	if not (C_Map and C_Map.OpenWorldMap) then return false end
+	pcall(C_Map.OpenWorldMap, mapID)
+	return WorldMapFrame:IsShown() and WorldMapFrame:GetMapID() == mapID
+end
+
+-- Shows mapID on the world map: every opening and every switch goes through here. openIfClosed: opens a closed map too.
 function Core.showMap(mapID, openIfClosed)
 	if not mapID then return false end
 	local nav = Core.getNavAPI()
@@ -265,33 +276,18 @@ function Core.showMap(mapID, openIfClosed)
 		if ok then return res == true end
 	end
 	local wm = WorldMapFrame
-	local shown = wm and wm.IsShown and wm:IsShown()
-	if not shown then
-		if not openIfClosed then return false end
-		if Core.mapLocked(true) then return false end
-		if C_Map and C_Map.OpenWorldMap then
-			pcall(C_Map.OpenWorldMap, mapID)
-			if ns.UI and ns.UI.updateMapPin then ns.UI.updateMapPin() end
-			return true
-		elseif _G.ToggleWorldMap then
-			pcall(_G.ToggleWorldMap)
-			if wm and wm.SetMapID then pcall(wm.SetMapID, wm, mapID) end
-			if ns.UI and ns.UI.updateMapPin then ns.UI.updateMapPin() end
-			return true
+	if not wm then return false end
+	local shown = wm:IsShown()
+	if not shown and not openIfClosed then return false end
+	if not (shown and wm:GetMapID() == mapID) then
+		if Core.mapLocked(not shown) then return false end
+		if not openMapByGame(mapID) then
+			if not wm:IsShown() and _G.ToggleWorldMap then pcall(_G.ToggleWorldMap) end
+			if wm:GetMapID() ~= mapID then pcall(wm.SetMapID, wm, mapID) end
 		end
-		return false
 	end
-	if wm.GetMapID and wm:GetMapID() == mapID then
-		if ns.UI and ns.UI.updateMapPin then ns.UI.updateMapPin() end
-		return true
-	end
-	if Core.mapLocked(false) then return false end
-	if wm.SetMapID then
-		local ok = pcall(wm.SetMapID, wm, mapID)
-		if ns.UI and ns.UI.updateMapPin then ns.UI.updateMapPin() end
-		return ok == true
-	end
-	return false
+	if ns.UI and ns.UI.updateMapPin then ns.UI.updateMapPin() end
+	return wm:IsShown() and wm:GetMapID() == mapID
 end
 
 function Core.setBlizzardPin(mapID, nx, ny)
@@ -444,6 +440,17 @@ end
 
 function Core.hasQuestie()
 	return getQuestieModules() ~= nil
+end
+
+-- "missing" or "disabled" when Questie does not run; nil when it does, also while it is still starting
+function Core.getQuestieProblem()
+	if QuestieLoader or getQuestieModules() then return nil end
+	local info = (C_AddOns and C_AddOns.GetAddOnInfo) or GetAddOnInfo
+	if type(info) == "function" then
+		local ok, name, _, _, _, reason = pcall(info, "Questie")
+		if ok and name and reason ~= "MISSING" then return "disabled" end
+	end
+	return "missing"
 end
 
 -- Built-in MIT AllTheThings quest catalog (lazy-built once per client; powers standalone mode and supplements Questie)
@@ -1481,6 +1488,41 @@ function Core.getDungeonLoot(key)
 	return res
 end
 
+-- Encounters whose loot the data has only under an NPC, with a name of its own: encounter = npc
+local LOOT_OF_ENCOUNTER = {
+	[599] = 7275, -- Shadowpriest Sezz'ziz: "Nekrum & Sezzi'ziz"
+}
+
+-- What one boss drops: by its encounter, else by its NPC, else by the letters of its name. boss = { encounterId, npcId,
+-- name }, none of them needed. The data has Baron Rivendare twice on Classic Era: he gets both lists in one.
+function Core.findBossLoot(key, boss)
+	local loot = type(boss) == "table" and Core.getDungeonLoot(key) or nil
+	if not loot then return nil end
+	local function letters(s) return (tostring(s or ""):lower():gsub("%A", "")) end
+	local name = letters(boss.name)
+	local function pick(field, want)
+		local hits = {}
+		for _, lb in ipairs(loot.bosses) do
+			if (field == "n" and letters(lb.n) or lb[field]) == want then hits[#hits + 1] = lb end
+		end
+		if #hits < 2 then return hits[1] end
+		local both, seen = setmetatable({ items = {} }, { __index = hits[1] }), {}
+		for _, lb in ipairs(hits) do
+			for _, it in ipairs(lb.items) do
+				if not seen[it[1]] then
+					seen[it[1]] = true
+					both.items[#both.items + 1] = it
+				end
+			end
+		end
+		return both
+	end
+	local enc, npc = tonumber(boss.encounterId) or 0, tonumber(boss.npcId) or 0
+	local known = LOOT_OF_ENCOUNTER[enc]
+	return enc > 0 and pick("e", enc) or npc > 0 and pick("id", npc) or known and pick("id", known)
+		or name ~= "" and pick("n", name) or nil
+end
+
 local function isRealItemIcon(ic)
 	return ic ~= nil and ic ~= 0 and ic ~= "" and ic ~= 134400 and not ns.isSecret(ic)
 end
@@ -1603,6 +1645,19 @@ function Core.hasOppositeFactionQuests(dungeon)
 		if q.f == other then sawOther = true else sawMine = true end
 	end
 	return sawOther and not sawMine
+end
+
+-- How many of the dungeon's quests the book leaves out because they are the other faction's, and that faction's name
+function Core.countHiddenFactionQuests(dungeon)
+	if not dungeon or not dungeon.key then return 0 end
+	local myFac = UnitFactionGroup and UnitFactionGroup("player")
+	if ns.isSecret(myFac) or (myFac ~= "Alliance" and myFac ~= "Horde") then return 0 end
+	local other = (myFac == "Alliance") and "Horde" or "Alliance"
+	local m, n = getQuestieModules(), 0
+	for _, q in ipairs(Special.getCatalogDungeonQuests(dungeon.key) or {}) do
+		if q.f == other:sub(1, 1) and not Special.questStatus(m, q.id) then n = n + 1 end
+	end
+	return n, other, myFac
 end
 
 function Special.catalogQuestStatus(qid)
@@ -2993,17 +3048,14 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- Quest Actions (Open Details, Focus, Share, Abandon, Chat Links)
 
+-- Opens a quest's details. One in the log, on Classic Era: in the game's Quest Log. Any other: in Questie's details window,
+-- when there is one. On WoW Forever Core.openQuestOnMap shows the quest.
+-- Never through QuestMapFrame_OpenToQuestDetails or QuestMapFrame_ShowQuestDetails: called from an addon, they leave their
+-- quest number marked as the addon's. The game's quest tracker reads that number, stays marked from then on, and in combat
+-- the game stops it: "Auras cannot be accessed when secret while tainted by 'DungeonBookForever'".
 function Core.openQuestDetails(questId)
 	if not questId then return false end
-	if isQuestOnLogAPI(questId) then
-		if QuestMapFrame_OpenToQuestDetails then
-			local ok = pcall(QuestMapFrame_OpenToQuestDetails, questId)
-			if ok then return true end
-		end
-		if QuestMapFrame_ShowQuestDetails then
-			local ok = pcall(QuestMapFrame_ShowQuestDetails, questId)
-			if ok then return true end
-		end
+	if ns.isClassicEra and isQuestOnLogAPI(questId) then
 		local idx = Core.getQuestLogIndex(questId)
 		if idx and SelectQuestLogEntry then
 			if ShowUIPanel and QuestLogFrame then pcall(ShowUIPanel, QuestLogFrame) end
@@ -3071,10 +3123,13 @@ function Core.resolveQuestPinLocation(questId, mapID, status)
 	return nil
 end
 
+-- Shows a quest: on Navigator Forever's own details page when it is there, else its place on the world map, with a pin.
+-- One in the log opens in the game's Quest Log on Classic Era.
 function Core.openQuestOnMap(questId, mapID, status)
 	if Core.mapLocked(true) then return false end
 	local nav = Core.getNavAPI()
-	if status == "active" or isQuestOnLogAPI(questId) then
+	if isQuestOnLogAPI(questId) then status = "active" end
+	if status == "active" and ns.isClassicEra then
 		if not nav then
 			local loc = Core.resolveQuestPinLocation(questId, mapID, "active")
 			if loc then
@@ -3106,7 +3161,9 @@ function Core.openQuestOnMap(questId, mapID, status)
 	if mapID and Core.showMap(mapID, true) then
 		return true
 	end
-	return Core.openQuestDetails(questId)
+	if Core.openQuestDetails(questId) then return true end
+	if not loc and not mapID then Core.print(L("Bu görevin yeri bilinmiyor.", "The place of this quest is not known.")) end
+	return false
 end
 
 function Core.showMapAtQuest(mapID, questId)
@@ -3639,6 +3696,8 @@ local function handleSlash(rawMsg)
 		elseif ns.UI and ns.UI.openDungeonGuideView then
 			ns.UI.openDungeonGuideView("tiers")
 		end
+	elseif cmd == "bis" or cmd == "best" or cmd == "eniyi" then
+		if ns.UI and ns.UI.openDungeonGuideView then ns.UI.openDungeonGuideView("bis") end
 	elseif cmd == "hr" or cmd == "reserve" or cmd == "rezerve" or cmd == "rez" then
 		local arg = rest:lower():match("^%s*(.-)%s*$") or ""
 		local rt = ns.RunTracker
@@ -3755,8 +3814,8 @@ local function handleSlash(rawMsg)
 		end
 	elseif cmd == "help" or cmd == "yardim" or cmd == "?" then
 		Core.print(L(
-			"Komutlar: /dbf (aç/kapat) | /dbf <zindan> | /dbf tiers [chain|token] | /dbf reals [track] | /dbf hr [ask|party|rules|clear|auto [lfg]] | /dbf rules [ms|msonly|os] | /dbf run [reset|auto] | /dbf ninja | /dbf history | /dbf track <zindan|clear> | /dbf icon | /dbf lang tr|en | /dbf letters | /dbf log | /dbf reset",
-			"Commands: /dbf (toggle) | /dbf <dungeon> | /dbf tiers [chain|token] | /dbf reals [track] | /dbf hr [ask|party|rules|clear|auto [lfg]] | /dbf rules [ms|msonly|os] | /dbf run [reset|auto] | /dbf ninja | /dbf history | /dbf track <dungeon|clear> | /dbf icon | /dbf lang tr|en | /dbf letters | /dbf log | /dbf reset"
+			"Komutlar: /dbf (aç/kapat) | /dbf <zindan> | /dbf bis | /dbf tiers [chain|token] | /dbf reals [track] | /dbf hr [ask|party|rules|clear|auto [lfg]] | /dbf rules [ms|msonly|os] | /dbf run [reset|auto] | /dbf ninja | /dbf history | /dbf track <zindan|clear> | /dbf icon | /dbf lang tr|en | /dbf letters | /dbf log | /dbf reset",
+			"Commands: /dbf (toggle) | /dbf <dungeon> | /dbf bis | /dbf tiers [chain|token] | /dbf reals [track] | /dbf hr [ask|party|rules|clear|auto [lfg]] | /dbf rules [ms|msonly|os] | /dbf run [reset|auto] | /dbf ninja | /dbf history | /dbf track <dungeon|clear> | /dbf icon | /dbf lang tr|en | /dbf letters | /dbf log | /dbf reset"
 		))
 	else
 		local matchKey = Core.findDungeonByQuery(msg)
@@ -3856,6 +3915,15 @@ DungeonBookForeverAPI = {
 	end,
 	getActiveRun = function()
 		return ns.RunTracker and ns.RunTracker.getActiveRun and ns.RunTracker.getActiveRun() or nil
+	end,
+	-- The loot of a boss clicked on a dungeon's map, in a small window beside the mark. instanceID: the 8th return of
+	-- GetInstanceInfo(); bosses: { { encounterId, npcId, name }, ... }, all that stand in that place; anchor: the mark.
+	-- The same bosses again close it. False when the Book has no loot for any of them.
+	showBossLoot = function(instanceID, bosses, anchor)
+		return ns.RunUI ~= nil and ns.RunUI.showBossLoot(instanceID, bosses, anchor)
+	end,
+	hideBossLoot = function()
+		if ns.RunUI then ns.RunUI.hideBossLoot() end
 	end,
 }
 

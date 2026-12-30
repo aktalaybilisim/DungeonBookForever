@@ -1,5 +1,111 @@
 # Changelog
 
+## Unreleased
+
+- **Best items (BiS) for your class and spec** (`/dbf bis`, or the sword button in the book). One line for every slot: the
+  best item, the boss, quest or vendor it comes from, and the next best ones beside it. Three lists: for your level, before
+  raids and with raids. The spec follows your talents until you choose one. The best three of a slot also wear a mark in the
+  bosses' loot (`[BiS]`, `[BiS 2]`), and the item's tooltip says for which list; both can be switched off. The order comes from
+  WoWSims' stat values and gear sets. Lists for low levels and for a few specs are estimates, and the page says so.
+- **A click on an item goes to its boss.** From the tier sets, your favourite items, the Undermine Reals' bosses and the best
+  items the book now opens at the boss, scrolled to the item, with its row lit. The button at the top left takes you back to
+  the page you came from.
+- **Bosses' loot and tier sets are easier to read**: two items side by side, each with a larger picture in the colour of its
+  quality, its name, and under it the slot, armour type and item level, or the boss.
+- **Fixed a cause of a Lua error in combat on WoW Forever** (`Auras cannot be accessed when secret while tainted by
+  'DungeonBookForever'`). Opening a quest from the book used the game's own quest page in a way that could leave the game's
+  quest tracker blocked in combat. A quest in your log now opens on Navigator Forever's details page or, without it, at its
+  place on the map with a pin. The game now opens and switches the map itself. Classic Era still opens its Quest Log.
+- **A chain whose quests all have one name** (Hidden Enemies): the next quest now says which step is in your log, for example
+  `In your log: Hidden Enemies (3/4)`.
+- **An alert for a ninja roll**: when someone rolls Need on an item their class cannot use, a warning with a sound comes up on
+  your screen. Only you see it. It can be switched off on the blacklist page.
+- **Fairer marks**: a Need on a Bind on Equip item is no longer marked when the class can use the item. One the class cannot
+  use is still a ninja roll, unless your BoE rule says that everyone rolls Need.
+- Doubtful rolls are counted as **Suspect** in yellow, apart from the red **Ninja**. Your saved runs are corrected too.
+- **The quest list looks like the game's own Quest Log**, in the book and in the tracker: the same bars, the same round marks,
+  each quest with its level and name, and under it only what to do next. The coloured labels and long texts are gone; a
+  quest's tooltip still has the details. There are three parts: in your log, available, and not available yet.
+- **A quest chain is one row**: it says which quest to start with, who gives it, where, and in the book how far away that is.
+  Click it for the way there. The nearest chain comes first. The plus sign shows the quests before it. Places need Questie.
+- The tracker and the run window now stand in front of other addons' small bars and buttons that lie in the same place.
+- **Fixed the book's hidden title**: the game's red countdown bar before a battleground lay over it. The book is now in front.
+- The list of dungeons counts in one way: quests done and quests in all, with a check mark when a dungeon is finished.
+- The book says how many quests of the other faction it hides in a dungeon.
+- Without Questie, a line above the quests now says so, and whether it is missing or only switched off.
+- **Fixed bosses that were never ticked off in the run window**: a boss that fights beside another one (Pimgib with Lethtendris,
+  Gyth with Rend Blackhand, Mograine with Whitemane) now counts with that fight. A run you are still in is corrected too.
+- **Click a boss on the dungeon's map to see what it drops.** A small window opens beside the boss with its items: hover for the
+  tooltip, Shift + click to link or compare, Ctrl + click to try on, right-click to reserve or announce. It stays open until
+  you close it, and you can drag it by its title. This needs Navigator Forever, in a version that shows the bosses on its
+  dungeon maps.
+- **Fixed empty dungeons on Classic Era**: Scholomance and Onyxia's Lair had no bosses and no loot in the book. Both are there
+  now, and the Sunken Temple's trash drops are complete.
+- **More loot in WoW Forever's two raids**: 63 more drops in Hyjal Summit and 30 in Barrow Deeps, most of them new recipes and
+  the last bosses' items. Three items in Hyjal Summit now stand under the right boss.
+- **Classic Era's tier pieces name the right place**: 16 Tier 0 pieces said only "Dungeon Drop", and the Tier 2 helmets said
+  Blackwing Lair instead of Onyxia. The Tier 1 belts and bracers are in Molten Core's trash loot now. A click goes there.
+- **More quests say what to do**: over 100 more on each client, also without Questie. A quest with three or more things to do
+  now names them all, not only the first two. New in Dire Maul on WoW Forever: the three Enchanted Thorium Platemail quests.
+- **Follows PWui Forever's theme**: with PWui Forever, the book, its menus, the dungeon tracker and the run window take your
+  dark, bronze, class or own colour. The tracker and the run window go with PWui's "Action bars" box, the rest with
+  "Windows". Quality colours, boss portraits and parchment stay as they are.
+
+### Türkçe
+
+- **Sınıfınız ve uzmanlığınız için en iyi eşyalar (BiS)** (`/dbf bis` ya da kitaptaki kılıç düğmesi). Her yuva bir satır: en
+  iyi eşya, hangi bosstan, görevden ya da satıcıdan geldiği ve yanında sıradaki en iyiler. Üç liste var: seviyeniz için, baskın
+  öncesi ve baskınlarla. Uzmanlık, siz seçene kadar yeteneklerinizi izler. Bir yuvanın en iyi üç eşyası boss ganimetinde de
+  işaretlidir (`[BiS]`, `[BiS 2]`), eşyanın ipucu da hangi listede olduğunu yazar; ikisi de kapatılabilir. Sıralama WoWSims'in
+  stat değerlerine ve setlerine göredir. Düşük seviye listeleri ve birkaç uzmanlık tahminidir; sayfa bunu yazar.
+- **Eşyaya tıklayınca boss'una gidiyor.** Tier setlerinden, favori eşyalardan, Undermine Real bosslarından ve en iyi eşyalardan
+  tıklayınca kitap artık o boss'ta açılıyor, eşyaya kayıyor ve satırını ışıklandırıyor. Sol üstteki düğme geldiğiniz sayfaya
+  geri götürüyor.
+- **Boss ganimeti ve tier setleri daha okunaklı**: eşyalar ikişer ikişer yan yana; her birinde kalite renginde çerçeveli daha
+  büyük bir resim, adı ve altında yuvası, zırh türü ve eşya seviyesi ya da boss'u yazıyor.
+- **WoW Forever'da savaşta çıkan bir Lua hatasının nedeni giderildi** (`Auras cannot be accessed when secret while tainted by
+  'DungeonBookForever'`). Kitaptan görev açmak oyunun kendi görev sayfasını, oyunun görev izleyicisini savaşta
+  engelleyebilecek biçimde kullanıyordu. Günlüğünüzdeki görev artık Navigator Forever'ın ayrıntı sayfasında, o yoksa haritada
+  kendi yerinde iğneyle açılıyor. Haritayı artık oyunun kendisi açıp değiştiriyor. Classic Era yine Görev Günlüğü'nü açar.
+- **Bütün görevleri aynı adı taşıyan zincirler** (Hidden Enemies): sıradaki görev artık hangi adımın günlüğünüzde olduğunu
+  yazıyor, örneğin `Günlüğünde: Hidden Enemies (3/4)`.
+- **Ninja zarı uyarısı**: biri sınıfının kullanamadığı bir eşyaya Need atınca ekranınızda sesli bir uyarı çıkıyor. Yalnızca siz
+  görürsünüz. Kara liste sayfasından kapatılabilir.
+- **Daha adil işaretler**: sınıfın kullanabildiği takılınca bağlanan (BoE) eşyaya Need artık işaretlenmiyor. Kullanamadığına
+  Need hâlâ ninja sayılıyor; BoE kuralınız "herkes Need" ise sayılmıyor.
+- Şüpheli zarlar kırmızı **Ninja**'dan ayrı, sarı **Şüpheli** olarak sayılıyor. Kayıtlı turlarınız da düzeltiliyor.
+- **Görev listesi oyunun kendi Görev Günlüğü gibi görünüyor**, hem kitapta hem takipçide: aynı başlıklar, aynı yuvarlak
+  işaretler, her görevin seviyesi ve adı, altında da yalnızca sıradaki iş. Renkli etiketler ve uzun yazılar kalktı; ayrıntılar
+  görevin üstüne gelince çıkıyor. Üç bölüm var: günlüğündekiler, alınabilir olanlar, henüz alınamayanlar.
+- **Görev zinciri tek satır**: hangi görevle başlanacağını, kimin verdiğini, yerini, kitapta uzaklığını da yazıyor. Yol için
+  tıklayın. En yakın zincir en üstte. Artı işareti önceki görevleri açıyor. Yerler için Questie gerekir.
+- Takipçi ile tur penceresi, aynı yerde duran başka eklentilerin küçük çubuk ve düğmelerinin artık önünde duruyor.
+- **Kitabın kapanan başlığı düzeltildi**: savaş alanı başlamadan önce oyunun kırmızı geri sayım çubuğu başlığın üstüne
+  geliyordu. Kitap artık önde duruyor.
+- Zindan listesi tek biçimde sayıyor: biten ve toplam görev, zindan bitince onay işareti.
+- Kitap, bir zindanda karşı tarafın kaç görevini gizlediğini yazıyor.
+- Questie yoksa görevlerin üstündeki bir satır bunu söylüyor: kurulu değil mi, yalnızca kapalı mı.
+- **Tur penceresinde hiç işaretlenmeyen bosslar düzeltildi**: başka bir bossun yanında dövüşen boss (Lethtendris'in yanındaki
+  Pimgib, Rend Blackhand'in Gyth'i, Whitemane'in yanındaki Mograine) artık o dövüşle birlikte sayılıyor. İçinde olduğunuz tur
+  da düzeltiliyor.
+- **Zindan haritasında bir bossa tıklayın, düşürdükleri açılsın.** Bossun yanında eşyalarıyla küçük bir pencere açılır: üzerine
+  gelince eşya bilgisi, Shift + tık ile bağlama ya da karşılaştırma, Ctrl + tık ile deneme, sağ tıkla rezerve ya da duyuru.
+  Siz kapatana kadar açık kalır, başlığından sürüklenir. Bunun için Navigator Forever'ın bossları zindan haritasında gösteren
+  bir sürümü gerekir.
+- **Classic Era'da boş kalan zindanlar düzeltildi**: Scholomance ile Onyxia's Lair'in kitapta bossu ve ganimeti yoktu. Artık
+  ikisi de var. Sunken Temple'ın yaratık ganimeti de tamamlandı.
+- **WoW Forever'ın iki baskınında daha çok ganimet**: Hyjal Summit'e 63, Barrow Deeps'e 30 ganimet eklendi; çoğu yeni tarifler
+  ve son bossların eşyaları. Hyjal Summit'te üç eşya artık doğru bossun altında.
+- **Classic Era'nın tier parçaları doğru yeri gösteriyor**: 16 Tier 0 parçasında yalnız "Dungeon Drop", Tier 2 miğferlerinde ise
+  Onyxia yerine Blackwing Lair yazıyordu. Tier 1 kemerleri ve bileklikleri de artık Molten Core'un yaratık ganimetinde.
+  Tıklayınca oraya gidiyor.
+- **Daha çok görev ne yapılacağını yazıyor**: iki oyun sürümünde de 100'den fazla görev daha, Questie olmadan da. Üç ya da daha
+  çok hedefi olan görevler artık yalnız ilk ikisini değil hepsini sayıyor. WoW Forever'da Dire Maul'a üç Enchanted Thorium
+  Platemail görevi eklendi.
+- **PWui Forever'ın temasına uyuyor**: PWui Forever kuruluysa kitap, menüleri, zindan takipçisi ve tur penceresi seçtiğiniz
+  koyu, bronz, sınıf ya da kendi renginize geçiyor. Takipçi ile tur penceresi PWui'deki "Aksiyon barları" kutusuna, gerisi
+  "Pencereler" kutusuna bağlı. Kalite renkleri, boss portreleri ve parşömen olduğu gibi kalıyor.
+
 ## 0.2.0
 
 - **A smaller run window**: time, experience, loot value and the boss portraits on one small card. At level 60 the bosses

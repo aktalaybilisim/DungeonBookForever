@@ -629,12 +629,17 @@ local WEAPON_SUB_NAMES = {
 }
 
 -- Returns: level (0=clean, 1=suspicious, 2=hard unusable), reasonKey, reasonText
-function RT.evaluateNinja(itemLink, rollerClass, choice, itemMeta, otherRolls, statsOverride)
+function RT.evaluateNinja(itemLink, rollerClass, choice, itemMeta, statsOverride)
 	if choice ~= "need" then return 0, nil, nil end
 	local meta = itemMeta or (itemLink and safeItemInfo(itemLink)) or nil
 	if not meta then return 0, nil, nil end
 	local cls = type(rollerClass) == "string" and rollerClass:upper() or nil
 	local prof = cls and ns.CLASS_PROFICIENCY and ns.CLASS_PROFICIENCY[cls] or nil
+
+	-- 0. The group agreed that everyone rolls Need on Bind-on-Equip items: nothing to mark, whatever the class
+	local boeRule = ns.db and ns.db.lootRuleBoe
+	local isBoe = meta.bindType == 2 and (meta.quality or 1) >= 2
+	if isBoe and boeRule == "all_need" then return 0, nil, nil end
 
 	-- 1. Explicit "Classes: X" restriction on item tooltip
 	local itemID = meta.itemID or getItemIdFromLink(itemLink)
@@ -666,20 +671,10 @@ function RT.evaluateNinja(itemLink, rollerClass, choice, itemMeta, otherRolls, s
 		end
 	end
 
-	-- 4. Soft warning: Need on Bind-on-Equip (BoE) Uncommon+ item when another group member rolled Greed
-	if meta.bindType == 2 and (meta.quality or 1) >= 2 and not (ns.db and ns.db.lootRuleBoe == "all_need") then
-		local someoneGreeded = false
-		if type(otherRolls) == "table" then
-			for _, r in ipairs(otherRolls) do
-				if r.choice == "greed" or r.choice == "de" then
-					someoneGreeded = true
-					break
-				end
-			end
-		end
-		if someoneGreeded then
-			return 1, "boe_need", L("BoE eşyaya Need attı", "Rolled Need on BoE item")
-		end
+	-- 4. Soft warning: Need on a Bind-on-Equip item, only when the player's own rule is that everyone rolls Greed on those.
+	-- Else a Need on something the class can wear and use is fair: nobody can see whether it is for wearing or for selling.
+	if isBoe and boeRule == "all_greed" then
+		return 1, "boe_need", L("BoE'ye Need (kuralın: Greed)", "Need on BoE (your rule: Greed)")
 	end
 
 	-- 5. Soft warning: Blatant pure off-stat mismatch on non-hybrid classes (never false-flag Pala/Shaman/Druid/Hunter!)
@@ -758,6 +753,36 @@ local function buildBossRoster(dungeonKey)
 		end
 	end
 	return bosses, wings
+end
+
+-- Bosses that are part of another boss's fight. The game names only the encounter when it is won, never them.
+local FIGHTS_WITH = { -- npc = the npc whose encounter it is
+	[14349] = 14327, -- Pimgib: Lethtendris
+	[642] = 643,     -- Sneed's Shredder: Sneed
+	[3976] = 3977,   -- Scarlet Commander Mograine: High Inquisitor Whitemane
+	[5711] = 5710,   -- Ogom the Wretched: Jammal'an the Prophet
+	[7797] = 7267,   -- Ruuzlu: Chief Ukorz Sandscalp
+	[10339] = 10429, -- Gyth: Warchief Rend Blackhand
+}
+local PART_OF_ENCOUNTER = { -- npc = encounter
+	[14834] = 793,                               -- Hakkar the Soulflayer
+	[15511] = 710, [15543] = 710, [15544] = 710, -- Lord Kri, Princess Yauj, Vem
+	[15276] = 715, [15275] = 715,                -- the Twin Emperors
+}
+
+-- Also mends a run that was saved before these pairs were known.
+local function markFightPartners(run)
+	local byNpc = {}
+	for _, b in ipairs(run.bosses or {}) do
+		if b.npcId then byNpc[b.npcId] = b end
+	end
+	for npcId, mainId in pairs(FIGHTS_WITH) do
+		local b, main = byNpc[npcId], byNpc[mainId]
+		if b and main and main.killed and not b.killed then
+			b.killed = true
+			b.killedAt = main.killedAt
+		end
+	end
 end
 
 local function recalcBossCounts(run)
@@ -872,6 +897,7 @@ function RT.archiveCurrentRun(clearActive)
 			levelsGained = run.levelsGained or 0,
 			rollCount = #(run.rolls or {}),
 			ninjaCount = run.ninjaCount or 0,
+			suspectCount = run.suspectCount or 0,
 			charName = getPlayerSelfName(),
 			rolls = {},
 		}
@@ -934,12 +960,16 @@ local function startTicker()
 	end)
 end
 
+-- For bosses without an encounter of their own. On WoW Forever the creature may be secret: then the event is dropped.
+local DEATH_EVENTS = { "UNIT_DIED", "UNIT_LOOT", "PLAYER_REGEN_ENABLED" }
+
 local function setDungeonEventsActive(on)
 	if P.combatRegistered == on or not P.eventFrame then return end
 	P.combatRegistered = on
 	if on then
 		pcall(P.eventFrame.RegisterEvent, P.eventFrame, "LOOT_OPENED")
 		pcall(P.eventFrame.RegisterEvent, P.eventFrame, "PLAYER_TARGET_CHANGED")
+		for _, ev in ipairs(DEATH_EVENTS) do pcall(P.eventFrame.RegisterEvent, P.eventFrame, ev) end
 		if P.eventFrame.RegisterUnitEvent then
 			pcall(P.eventFrame.RegisterUnitEvent, P.eventFrame, "UNIT_HEALTH", "target")
 		end
@@ -955,6 +985,7 @@ local function setDungeonEventsActive(on)
 	else
 		pcall(P.eventFrame.UnregisterEvent, P.eventFrame, "LOOT_OPENED")
 		pcall(P.eventFrame.UnregisterEvent, P.eventFrame, "PLAYER_TARGET_CHANGED")
+		for _, ev in ipairs(DEATH_EVENTS) do pcall(P.eventFrame.UnregisterEvent, P.eventFrame, ev) end
 		pcall(P.eventFrame.UnregisterEvent, P.eventFrame, "UNIT_HEALTH")
 		if P.cleuRegistered then
 			pcall(P.eventFrame.UnregisterEvent, P.eventFrame, "COMBAT_LOG_EVENT_UNFILTERED")
@@ -999,6 +1030,7 @@ local function startOrResumeRun(inst)
 		existing.lastMaxXP = UnitXPMax and UnitXPMax("player") or (existing.lastMaxXP or 0)
 		existing.lastLevel = Core.getPlayerLevel()
 		detectWingFromSubZone(existing)
+		markFightPartners(existing)
 		recalcBossCounts(existing)
 	else
 		if existing then RT.archiveCurrentRun(true) end
@@ -1124,6 +1156,14 @@ function RT.markBossKilled(encounterId, npcId, bossName)
 	local normTarget = type(bossName) == "string" and Core.normDungeonName(bossName) or ""
 	local matched = nil
 
+	if encounterId then
+		for _, b in ipairs(run.bosses or {}) do
+			if not b.killed and b.npcId and PART_OF_ENCOUNTER[b.npcId] == encounterId then
+				RT.markBossKilled(nil, b.npcId, nil)
+			end
+		end
+	end
+
 	for _, b in ipairs(run.bosses or {}) do
 		if (encounterId and b.encounterId and b.encounterId == encounterId)
 			or (npcId and b.npcId and b.npcId == npcId)
@@ -1153,6 +1193,7 @@ function RT.markBossKilled(encounterId, npcId, bossName)
 
 	matched.killed = true
 	matched.killedAt = RT.getElapsedSeconds(run)
+	markFightPartners(run)
 	-- Auto-narrow wing if boss belongs to a specific wing and player is on "All"
 	if matched.wing and run.wings and #run.wings > 1 and (run.selectedWing or 0) == 0 then
 		for idx, wName in ipairs(run.wings) do
@@ -1319,7 +1360,7 @@ local function recalcRollNinja(entry)
 		meta.itemID = entry.itemID or getItemIdFromLink(entry.itemLink)
 	end
 	for _, pr in ipairs(entry.rolls or {}) do
-		local lvl, _, reason = RT.evaluateNinja(entry.itemLink, pr.classFile, pr.choice, meta, entry.rolls)
+		local lvl, _, reason = RT.evaluateNinja(entry.itemLink, pr.classFile, pr.choice, meta)
 		if pr.isSelf then
 			lvl, reason = 0, nil
 		elseif pr.choice == "need" and entry.itemID and RT.isItemReserved(entry.itemID, true)
@@ -1347,13 +1388,49 @@ local function recalcRollNinja(entry)
 	end
 end
 
+-- Sure cases and mere doubts, counted apart: only the first are called a ninja
+function RT.countFlagged(rolls)
+	local ninjas, suspects = 0, 0
+	for _, r in ipairs(rolls or {}) do
+		local lvl = r.ninjaLevel or 0
+		if lvl >= 2 then ninjas = ninjas + 1 elseif lvl == 1 then suspects = suspects + 1 end
+	end
+	return ninjas, suspects
+end
+
 local function recalcRunNinjaCount(run)
 	if not run then return end
-	local n = 0
-	for _, r in ipairs(run.rolls or {}) do
-		if (r.ninjaLevel or 0) > 0 then n = n + 1 end
+	run.ninjaCount, run.suspectCount = RT.countFlagged(run.rolls)
+end
+
+-- A line in the middle of the player's own screen, with a sound. Nobody else sees it.
+local function showNinjaAlert(entry, pr)
+	local text = T(L("NİNJA ZARI: ", "NINJA ROLL: ") .. tostring(pr.name) .. " - " .. tostring(entry.itemName)
+		.. (pr.ninjaReason and (" (" .. pr.ninjaReason .. ")") or ""))
+	local shown = false
+	if RaidNotice_AddMessage and RaidWarningFrame and ChatTypeInfo and ChatTypeInfo.RAID_WARNING then
+		shown = pcall(RaidNotice_AddMessage, RaidWarningFrame, text, ChatTypeInfo.RAID_WARNING)
 	end
-	run.ninjaCount = n
+	if not shown and UIErrorsFrame then UIErrorsFrame:AddMessage(text, 1, 0.25, 0.22) end
+	if PlaySound then pcall(PlaySound, SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959) end
+	Core.print("|cffff4040" .. L("NİNJA ZARI: ", "NINJA ROLL: ") .. tostring(pr.name) .. "|r - " .. tostring(entry.itemLink or entry.itemName)
+		.. (pr.ninjaReason and (" (" .. pr.ninjaReason .. ")") or ""))
+end
+
+-- After every change of a roll: the marks, the counts, and the alert, once for each player and item. Only while the roll is
+-- fresh: after a /reload the game tells of the old ones again.
+local function afterRollChange(run, entry)
+	recalcRollNinja(entry)
+	recalcRunNinjaCount(run)
+	if RT.getElapsedSeconds(run) - (entry.timestamp or 0) <= 180 and not (ns.db and ns.db.ninjaAlert == false) then
+		for _, pr in ipairs(entry.rolls) do
+			if (pr.ninjaLevel or 0) >= 2 and not pr.alerted then
+				pr.alerted = true
+				showNinjaAlert(entry, pr)
+			end
+		end
+	end
+	RT.queueUIUpdate()
 end
 
 local function ensureRollEntry(run, itemLink, opts)
@@ -1522,9 +1599,7 @@ local function onChatMsgLoot(msg, _, _, _, _, _, _, _, _, _, lineID)
 		upsertPlayerRoll(entry, parsed.player, parsed.rollType, nil, parsed.isSelf, false, nil, nil, lineID)
 	end
 
-	recalcRollNinja(entry)
-	recalcRunNinjaCount(run)
-	RT.queueUIUpdate()
+	afterRollChange(run, entry)
 end
 
 -- Modern WoW Forever (1.60.1) C_LootHistory sync
@@ -1553,9 +1628,7 @@ local function syncModernLootDrop(encounterID, lootListKey)
 		local w = drop.winner
 		upsertPlayerRoll(entry, w.playerName, FOREVER_STATE_MAP[w.state], w.roll, w.isSelf == true, true, w.playerClass, w.playerGUID, nil)
 	end
-	recalcRollNinja(entry)
-	recalcRunNinjaCount(run)
-	RT.queueUIUpdate()
+	afterRollChange(run, entry)
 end
 
 -- Classic Era (1.15.9) C_LootHistory sync
@@ -1578,9 +1651,7 @@ local function syncClassicLootItem(itemIdx)
 			upsertPlayerRoll(entry, name, ERA_STATE_MAP[rollType], rollVal, isMe == true, isWinner == true, cls, nil, nil)
 		end
 	end
-	recalcRollNinja(entry)
-	recalcRunNinjaCount(run)
-	RT.queueUIUpdate()
+	afterRollChange(run, entry)
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -1919,6 +1990,7 @@ end
 
 local function notifyReserveChanged()
 	RT.queueUIUpdate()
+	if ns.RunUI then ns.RunUI.updateBossPopup() end
 	if ns.UI and ns.UI.isGuideShown and ns.UI.isGuideShown() and ns.UI.updateDungeonGuide then
 		ns.UI.updateDungeonGuide()
 	end
@@ -3056,6 +3128,15 @@ local function initEvents()
 	handlers["LOOT_OPENED"] = checkLootSourcesForBoss
 	handlers["PLAYER_TARGET_CHANGED"] = checkTargetForBoss
 	handlers["UNIT_HEALTH"] = checkTargetForBoss
+	handlers["PLAYER_REGEN_ENABLED"] = checkTargetForBoss -- the target can be read again once combat is over
+	handlers["UNIT_DIED"] = function(guid)
+		local npcId = RT.parseNpcIdFromGUID(guid)
+		if npcId then RT.markBossKilled(nil, npcId, nil) end
+	end
+	handlers["UNIT_LOOT"] = function(guid, hasLoot)
+		local npcId = hasLoot and RT.parseNpcIdFromGUID(guid)
+		if npcId then RT.markBossKilled(nil, npcId, nil) end
+	end
 	handlers["COMBAT_LOG_EVENT_UNFILTERED"] = function()
 		local fn = (C_CombatLog and C_CombatLog.GetCurrentEventInfo) or _G.CombatLogGetCurrentEventInfo
 		if type(fn) ~= "function" then return end
@@ -3116,9 +3197,25 @@ local function initEvents()
 	end
 end
 
+-- Up to 0.2.0 every Need on a Bind-on-Equip item was marked when someone else rolled Greed, and doubts counted as ninjas.
+-- Those marks are looked at again; one whose item the game does not know yet is dropped, so that nobody stays accused.
+local function migrateBoeMarks()
+	local runs = { RT.getActiveRun() }
+	for _, r in ipairs(ns.charDb and ns.charDb.runHistory or {}) do runs[#runs + 1] = r end
+	for _, run in ipairs(runs) do
+		if not run.suspectCount then
+			for _, entry in ipairs(run.rolls or {}) do
+				if entry.ninjaLevel == 1 and not entry.ninjaManual and type(entry.rolls) == "table" then recalcRollNinja(entry) end
+			end
+			recalcRunNinjaCount(run)
+		end
+	end
+end
+
 function RT.init()
 	buildPatterns()
 	migrateLegacyRunHistory()
+	migrateBoeMarks()
 	initEvents()
 	installTooltipHook()
 	RT.refreshRoster(true)

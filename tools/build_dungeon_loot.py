@@ -11,7 +11,8 @@ Sources, downloaded into .cache/ (git-ignored):
 - The Classic Era client's own item table (ItemSparse, through wago.tools): item names, quality, level and slot.
 
 Usage:
-    python tools/build_dungeon_loot.py            uses what is in .cache/, downloads what is missing
+    python tools/build_dungeon_loot.py            uses what is in .cache/, downloads what is missing; AllTheThings' files
+                                                  again when ATT_COMMIT is not the commit they are from
     python tools/build_dungeon_loot.py --refresh  downloads everything again
 """
 import csv
@@ -27,8 +28,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, ".cache")
 OUT_PATH = os.path.join(ROOT, "DungeonBookForever", "DungeonLoot.lua")
 REFRESH = "--refresh" in sys.argv
+ATT_READY = False  # AllTheThings' files were looked at in this run
 
 ATT_REPO = "ATTWoWAddon/AllTheThings"
+ATT_COMMIT = "db47e08eae8304e8f48430b2eecd49812d0ed9ce"  # build_bis_data.py has its own: move both together
 ATT_DIRS = {
     "forever": ".contrib/.db/forever/dungeons & raids",
     "era": ".contrib/.db/standard/01 - Dungeons Raids/01 - Classic",
@@ -122,6 +125,8 @@ NOT_BOSSES = {
     3864,  # Fel Steed (Shadowfang Keep)
     4627,  # Arugal's Voidwalker (Shadowfang Keep)
 }
+# Machines that turn one punch card into the next one (Gnomeregan's Matrix Punchographs): no chests
+NOT_CHESTS = {142345, 142475, 142476, 142696}
 SKIP_CALLS = {
     "q", "qa", "qh", "ach", "achWithRep", "objective", "iensemble", "title", "spell", "recipe", "qs", "heir", "faction",
     "pet", "mount", "toy", "fp", "explo", "exploration", "flightpath", "mapped", "currency", "follower",
@@ -157,16 +162,38 @@ def gh_api(path: str):
     return json.loads(http_get("https://api.github.com/repos/" + path).decode("utf-8"))
 
 
-def load_att(client: str) -> dict[str, str]:
-    folder = os.path.join(CACHE, "att", "forever" if client == "forever" else "classic")
-    if REFRESH or not os.path.isdir(folder) or not os.listdir(folder):
+def att_folder(client: str) -> str:
+    return os.path.join(CACHE, "att", "forever" if client == "forever" else "classic")
+
+
+def download_att():
+    """Both clients' files at ATT_COMMIT. commit.txt is written last, so a broken download starts again the next time"""
+    commit_path = os.path.join(CACHE, "att", "commit.txt")
+    if os.path.exists(commit_path):
+        os.remove(commit_path)
+    for client, path in ATT_DIRS.items():
+        folder = att_folder(client)
         os.makedirs(folder, exist_ok=True)
-        with open(os.path.join(CACHE, "att", "commit.txt"), "w", encoding="utf-8") as f:
-            f.write(gh_api(ATT_REPO + "/commits?per_page=1")[0]["sha"][:10])
-        for f in gh_api(ATT_REPO + "/contents/" + urllib.parse.quote(ATT_DIRS[client])):
-            if f["type"] == "file" and f["name"].endswith(".lua"):
-                with open(os.path.join(folder, f["name"]), "wb") as out:
-                    out.write(http_get(f["download_url"]))
+        listing = [f for f in gh_api(f"{ATT_REPO}/contents/{urllib.parse.quote(path)}?ref={ATT_COMMIT}")
+                   if f["type"] == "file" and f["name"].endswith(".lua")]
+        for f in listing:
+            data = http_get(f["download_url"])
+            with open(os.path.join(folder, f["name"]), "wb") as out:
+                out.write(data)
+        # A dungeon's file that is gone there; files other tools keep here (undermine trader.lua) stay
+        for name in set(os.listdir(folder)) - {f["name"] for f in listing}:
+            if file_key(name) in META:
+                os.remove(os.path.join(folder, name))
+    with open(commit_path, "w", encoding="utf-8") as f:
+        f.write(ATT_COMMIT[:10])
+
+
+def load_att(client: str) -> dict[str, str]:
+    global ATT_READY
+    if not ATT_READY and (REFRESH or att_commit() != ATT_COMMIT[:10]):
+        download_att()
+    ATT_READY = True
+    folder = att_folder(client)
     files = {}
     for name in sorted(os.listdir(folder)):
         with open(os.path.join(folder, name), encoding="utf-8") as f:
@@ -598,6 +625,39 @@ def find_root(tokens):
     return None
 
 
+def file_locals(tokens) -> dict:
+    """The calls and tables a file keeps in locals and uses further down: 'local HOOD = i(16908)', or a whole dungeon in
+    'local GROUPS = {}' that 'table.insert(GROUPS, ...)' and 'for i,o in ipairs(DATA) do table.insert(GROUPS, o); end' fill"""
+    found = {}
+
+    def parse(idx):
+        p = Parser(tokens)
+        p.i = idx
+        try:
+            return p.expr()
+        except ValueError:
+            return None
+
+    for idx, (kind, val, _) in enumerate(tokens):
+        if kind != "name":
+            continue
+        nxt = [t[1] for t in tokens[idx + 1:idx + 16]]
+        if val == "local" and len(nxt) > 2 and nxt[1] == "=":
+            value = parse(idx + 3)
+            if isinstance(value, (Call, Table)):
+                found[nxt[0]] = value
+        elif val == "for" and len(nxt) > 14 and nxt[1] == "," and nxt[3:6] == ["in", "ipairs", "("] \
+                and nxt[7:11] == [")", "do", "table.insert", "("] and nxt[12:15] == [",", nxt[2], ")"]:
+            source, target = found.get(nxt[6]), found.get(nxt[11])
+            if isinstance(source, Table) and isinstance(target, Table):
+                target.items.extend(source.items)
+        elif val == "table.insert" and len(nxt) > 3 and nxt[0] == "(" and nxt[2] == ",":
+            value, target = parse(idx + 4), found.get(nxt[1])
+            if isinstance(value, (Call, Table)) and isinstance(target, Table):
+                target.items.append(value)
+    return found
+
+
 # ------------------------------------------------------------------------------------------------ loot
 
 def available(tbl, version: tuple) -> bool:
@@ -639,12 +699,20 @@ def clean_name(comment: str) -> str:
 
 
 def table_args(call):
-    return [a for a in call.args if isinstance(a, Table)]
+    """A call's tables, also one inside a wrapper that hands its fields down: n(10184, bubbleDownFiltered(FIELDS, FILTER, {...})),
+    n(ZONE_DROPS, sharedData(FIELDS, {...}))"""
+    out = []
+    for a in call.args:
+        if isinstance(a, Call) and a.name.startswith(("bubbleDown", "sharedData")):
+            out += [t for t in a.args if isinstance(t, Table)][-1:]
+        elif isinstance(a, Table):
+            out.append(a)
+    return out
 
 
 class Extractor:
-    def __init__(self, version, comments):
-        self.version, self.comments = version, comments
+    def __init__(self, version, comments, locals_=None):
+        self.version, self.comments, self.locals = version, comments, dict(locals_ or {})
         self.entries = []   # {wing, kind, name, npc, items[]}
         self.trash = {}     # wing -> [itemIDs]
 
@@ -660,10 +728,17 @@ class Extractor:
         if not isinstance(tbl, Table):
             return
         groups = tbl.fields.get("groups")
+        if isinstance(groups, tuple):
+            groups = self.locals.get(groups[1])
         for child in (groups.items if isinstance(groups, Table) else []) + tbl.items:
             self.walk(child, ctx)
 
     def walk(self, node, ctx):
+        if isinstance(node, tuple) and node[1] in self.locals:
+            value = self.locals.pop(node[1])  # (not found again inside itself)
+            self.walk(value, ctx)
+            self.locals[node[1]] = value
+            return
         if isinstance(node, Table):
             if available(node, self.version):
                 self.walk_children(node, ctx)
@@ -734,6 +809,8 @@ class Extractor:
             kind = ctx["kind"] if ctx["kind"] in ("rare", "chest") else ("chest" if name == "o" else "boss")
             npc = first if name in ("n", "n_conditional") else None
             obj = first if name == "o" else None
+            if obj in NOT_CHESTS:
+                return
             if npc in NOT_BOSSES:
                 for t in tables:
                     self.walk_children(t, dict(ctx, collect=self.trash.setdefault(ctx["wing"], []), kind="trash"))
@@ -827,7 +904,7 @@ def build_client(client, items, levels):
         if root is None:
             unknown.append(filename)
             continue
-        ex = Extractor(version, comments)
+        ex = Extractor(version, comments, file_locals(tokens))
         ctx = {"wing": None, "collect": None, "kind": None}
         for t in table_args(root):
             ex.walk_children(t, ctx)
@@ -953,7 +1030,7 @@ def main():
         "-- Boss levels, portrait display IDs and observed drops: data from Efficient Games (https://efficient.games), licensed under CC BY 4.0.",
         "-- Items, CreatureDisplayInfo & DungeonEncounter: the game's own DB2 tables.",
         "-- An item is 'itemID|quality|itemLevel|slot|name[|fo[|seen]]', separated by ';' (seen='3/6': dropped in 3 of 6 recorded lootings). Boss fields: d=displayID, e=encounterID.",
-        f"-- AllTheThings commit {att_commit()}.",
+        f"-- AllTheThings commit {ATT_COMMIT[:10]}.",
         "local _, ns = ...",
         "",
         "-- Each client's table is built the first time the Dungeon Book asks for it (Core.getLootTable)",

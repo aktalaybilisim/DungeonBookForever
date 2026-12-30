@@ -13,7 +13,7 @@ sys.dont_write_bytecode = True
 from PIL import Image, ImageFilter
 
 import game_art
-from gallery import NOTE, SHOTS, SRC, Film, card, crop, mouse, part, path, red, render, scene
+from gallery import NOTE, SHOTS, SRC, Film, card, crop, icon, mouse, part, path, red, render, scene
 
 WIN = (872, 602)  # the book inside its frame, in every screenshot
 
@@ -268,5 +268,31 @@ C["13_edit_mode"] = Film(settings, 8.4, 3.6, fps=10)
 
 C["14_rules"] = card("Loot rules, said once", "Pick your rules, then announce them with one click.", kind="top", scene="bg_felwood.jpg",
     art=view("rules", 62, 200, 996, 266, (0, 0), 1.178) + '<div class="abs small" style="left:0;width:1120px;top:474px;text-align:center;margin:0">Messages by themselves are off until you tick them.</div>')
+
+# The best weapon at levels 20, 40 and 60 (before raids) on WoW Forever, for one spec of each class: what Bis.getSlotItems
+# (Bis.lua) puts first, the same for both factions. The table in docs/curseforge.md names them: change both together.
+LEVELS = (20, 40, 60)
+BEST = {"Warrior": ("#c79c6e", 1292, 8708, 22384), "Paladin": ("#f58cba", 7230, 1982, 647), "Hunter": ("#abd473", 272999, 13038, 19107),
+        "Rogue": ("#fff569", 1935, 2164, 12590), "Priest": ("#ffffff", 272996, 7721, 13360), "Shaman": ("#3f8fff", 2271, 873, 13937),
+        "Mage": ("#69ccf0", 2567, 286649, 22383), "Warlock": ("#9d8fdb", 15109, 873, 20069), "Druid": ("#ff7d0a", 2194, 868, 279261)}
+game_art.save({}, {"item_%d" % i: i for _, *ids in BEST.values() for i in ids}, {})
+
+
+def by_class():
+    """A column for each class, a row for each level"""
+    left, step, top, z = 186, 97, 180, 64
+    x = "".join('<div class="abs name gold" style="left:62px;top:%dpx;width:112px;height:%dpx;display:grid;place-items:center end;font-size:25px">Level %d</div>'
+                % (top + 88 + r * 73, z, lvl) for r, lvl in enumerate(LEVELS))
+    for i, (name, (colour, *ids)) in enumerate(BEST.items()):
+        x += ('<div class="plate" style="position:absolute;left:%dpx;top:%dpx;width:%dpx;height:308px"></div>' % (left + i * step, top, step - 9))
+        x += ('<div class=abs style="left:%dpx;top:%dpx;width:%dpx;text-align:center"><img src=%s.png style="width:48px;height:48px;margin-top:7px">'
+              '<div class=name style="font-size:18px;line-height:1.1;color:%s;text-shadow:1px 2px 0 #000">%s</div>%s</div>'
+              % (left + i * step, top, step - 9, name, colour, name,
+                 "".join('<div class=abs style="left:%dpx;top:%dpx">%s</div>' % ((step - 9 - z) // 2, 88 + r * 73, icon("item_%d" % n, z)) for r, n in enumerate(ids))))
+    return x + '<div class="abs small" style="left:62px;top:503px;margin:0;font-size:20px">Shown: the best weapon for one spec of each class. The book lists every slot.</div>'
+
+
+C["15_bis"] = card("The best items for your level", "For every class and spec, with the boss, quest or vendor.", kind="top", scene="bg_hold.jpg", note=NOTE,
+    art=by_class())
 
 render(C)

@@ -42,6 +42,7 @@ more arguing about who rolled what.
 - Sorted by what to do next: ready to turn in, to pick up outside, to pick up inside, and quests that lead to others.
 - Click a quest for the way to it. Right-click it to share it, drop it or see it on the map.
 - With Questie installed, you see more rewards and longer quest chains.
+- With Questie, each quest chain also shows where to start: the first quest, who gives it and how far it is.
 
 ## Your dungeon, pinned to the screen
 
@@ -59,6 +60,7 @@ next until you have them all.
 - Add items to your favourites and find them all on one page.
 - On WoW Forever, an item's tooltip can also say how often players saw it: "Dropped in 3 of 6 recorded lootings". These
   are small numbers from real players, not official drop rates.
+- With our other addon, Navigator Forever, you can click a boss on the dungeon's map: what it drops opens beside it.
 
 ## Reserve an item with a right click
 
@@ -87,6 +89,19 @@ next until you have them all.
 your own rolls are never marked. You decide what to do: show the rolls to your group, or put the player on a list of your
 own that warns you the next time you meet. Nothing is sent before you say yes.
 
+A sure one also brings up a warning on your screen, with a sound. Only you see it, and you can switch it off.
+
+## Best items (BiS) for your class and spec
+
+![The best items for your level](media/gallery/15_bis.jpg)
+
+- One line for every slot: the best item, the boss, quest or vendor it comes from, and the next best ones beside it.
+- Three lists: **For your level** while you level, **Before raids** and **With raids**.
+- Tick **Dungeon and raid drops only** to see what a run can give you. Click an item to go to its boss.
+- In the bosses' loot, `[BiS]`, `[BiS 2]` and `[BiS 3]` mark the best items for your spec.
+- The order comes from the stat values and gear sets of [WoWSims](https://github.com/wowsims). Lists for low levels, and for a
+  few specs WoWSims has no values for, are estimates, and the page says so.
+
 ## Tier sets for all nine classes
 
 ![Tier sets for all nine classes](media/gallery/07_tiers.jpg)
@@ -98,6 +113,8 @@ whether you have it.
 
 The Tier 0.5 chain is a page of its own: 29 quests for your class and faction, with the one you are on. On WoW Forever,
 the Tier 1 token quests are there too.
+
+Click a piece: the book opens at its boss, with the item lit in the list.
 
 ## Undermine Reals (WoW Forever)
 
@@ -126,6 +143,7 @@ shows our other addon, Navigator Forever: with it you also get the road and an a
 | `/dbf run` | shows or hides the run window |
 | `/dbf run auto` | stops or lets it open by itself |
 | `/dbf history` | shows your past runs |
+| `/dbf bis` | shows the best items for your class and spec |
 | `/dbf tiers` | shows the tier sets |
 | `/dbf reals` | shows the Undermine Reals (WoW Forever) |
 | `/dbf hr` | shows your reserved items and loot rules |
@@ -167,6 +185,7 @@ Tell us the dungeon and the item or quest. WoW Forever is new, and its lists sti
 Open an issue on [GitHub](https://github.com/aktalaybilisim/DungeonBookForever/issues). If the
 game blocked something, add what `/dbf log` prints.
 
+The best item lists are made from [WoWSims](https://github.com/wowsims) (MIT).
 Loot and quest lists are made from [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings) (MIT) and
 [Efficient Games EG Link](https://github.com/JIVESCORP/eg-link-output-wowf) (CC BY 4.0). Edit Mode support uses
 [LibEditMode](https://github.com/p3lim-wow/LibEditMode), under its own license.
